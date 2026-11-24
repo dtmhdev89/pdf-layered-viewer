@@ -1,0 +1,89 @@
+/**
+ * Normalized bounding box `[x0, y0, x1, y1]` in `[0..1]` space,
+ * origin at Top-Left of the rotated CropBox.
+ */
+export type NormRect = [number, number, number, number];
+
+/**
+ * Normalized point `[x, y]` in `[0..1]` space, origin at Top-Left.
+ */
+export type NormPoint = [number, number];
+
+export type NodeKind = 'concept' | 'mechanism' | 'claim' | 'case_study' | 'agent';
+
+export type OccurrenceRole = 'defining' | 'example' | 'elaborating' | 'passing';
+
+export interface HighlightItem {
+  id: string;
+  page: number; // 1-indexed
+  rects: NormRect[];
+  conceptId: string;
+  label: string;
+  nodeKind?: NodeKind;
+  role?: OccurrenceRole;
+  status?: 'proposed' | 'verified';
+  color?: string;
+}
+
+export interface StickyNoteItem {
+  id: string;
+  page: number; // 1-indexed
+  position: NormPoint;
+  text: string;
+  color?: string;
+  conceptId?: string;
+  createdAt: string;
+}
+
+export interface InkStrokeItem {
+  id: string;
+  page: number; // 1-indexed
+  points: NormPoint[];
+  color?: string;
+  strokeWidth?: number; // relative to 1000-unit SVG viewBox
+}
+
+export interface Popup3DRegion {
+  id: string;
+  page: number; // 1-indexed
+  normRect: NormRect;
+  title: string;
+  subtitle?: string;
+  elevationPx?: number;
+  linkedConceptIds?: string[];
+  imageUrl?: string;
+}
+
+export interface OcgLayerInfo {
+  id: string;
+  name: string;
+  visible: boolean;
+}
+
+export interface LayerVisibilityState {
+  semanticHighlights: boolean;
+  stickyNotes: boolean;
+  inkStrokes: boolean;
+  popup3d: boolean;
+  hiddenOcgIds: Set<string>;
+}
+
+export type InteractionTool = 'select' | 'highlight' | 'note' | 'ink';
+
+export interface PageLayerContext {
+  pageNumber: number;
+  pageElement: HTMLElement;
+  viewportWidth: number;
+  viewportHeight: number;
+  scale: number;
+}
+
+/**
+ * Strategy interface for extensible overlay layers mounted on each PDF page.
+ */
+export interface LayerPlugin {
+  readonly id: string;
+  mount(context: PageLayerContext): void;
+  update(context: PageLayerContext): void;
+  unmount(): void;
+}

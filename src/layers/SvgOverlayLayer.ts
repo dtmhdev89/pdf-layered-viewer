@@ -1,0 +1,266 @@
+import { CoordinateMapper } from '../coordinates.js';
+import type {
+  HighlightItem,
+  InkStrokeItem,
+  InteractionTool,
+  LayerPlugin,
+  LayerVisibilityState,
+  NormPoint,
+  PageLayerContext,
+  StickyNoteItem,
+} from '../types.js';
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+const NODE_KIND_COLORS: Record<string, string> = {
+  concept: '#facc15',     // amber-400
+  mechanism: '#38bdf8',   // sky-400
+  claim: '#c084fc',       // purple-400
+  case_study: '#4ade80',  // green-400
+  agent: '#fb923c',       // orange-400
+};
+
+export interface SvgOverlayCallbacks {
+  onHighlightClick?: (item: HighlightItem, anchorEl: Element) => void;
+  onHighlightHover?: (item: HighlightItem | null, anchorEl: Element | null) => void;
+  onNoteClick?: (note: StickyNoteItem) => void;
+  onNoteCreate?: (page: number, position: NormPoint) => void;
+  onInkComplete?: (page: number, points: NormPoint[]) => void;
+}
+
+export interface SvgOverlayData {
+  highlights: HighlightItem[];
+  notes: StickyNoteItem[];
+  inks: InkStrokeItem[];
+  visibility: LayerVisibilityState;
+  tool: InteractionTool;
+}
+
+/**
+ * Vector SVG + HTML Overlay Layer using `[0..1]` normalized coordinates (`viewBox="0 0 1000 1000"`).
+ * Guarantees zero coordinate drift across 50%-400% zoom and HiDPI screens.
+ */
+export class SvgOverlayLayer implements LayerPlugin {
+  readonly id = 'svg-semantic-annotation-layer';
+  private svgEl: SVGSVGElement | null = null;
+  private notesContainerEl: HTMLDivElement | null = null;
+  private context: PageLayerContext | null = null;
+  private data: SvgOverlayData;
+  private callbacks: SvgOverlayCallbacks;
+  private activeInkPoints: NormPoint[] = [];
+  private activeInkPath: SVGPathElement | null = null;
+
+  constructor(data: SvgOverlayData, callbacks: SvgOverlayCallbacks = {}) {
+    this.data = data;
+    this.callbacks = callbacks;
+  }
+
+  setData(data: SvgOverlayData): void {
+    this.data = data;
+    this.render();
+  }
+
+  mount(context: PageLayerContext): void {
+    this.context = context;
+
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 1000 1000');
+    svg.setAttribute('preserveAspectRatio', 'none');
+    svg.classList.add('cr-pdf-svg-layer');
+    Object.assign(svg.style, {
+      position: 'absolute',
+      inset: '0',
+      width: '100%',
+      height: '100%',
+      zIndex: '3',
+      pointerEvents: 'none',
+    });
+
+    const notesDiv = document.createElement('div');
+    notesDiv.classList.add('cr-pdf-notes-layer');
+    Object.assign(notesDiv.style, {
+      position: 'absolute',
+      inset: '0',
+      width: '100%',
+      height: '100%',
+      zIndex: '4',
+      pointerEvents: 'none',
+    });
+
+    this.attachPointerListeners(svg);
+    context.pageElement.appendChild(svg);
+    context.pageElement.appendChild(notesDiv);
+
+    this.svgEl = svg;
+    this.notesContainerEl = notesDiv;
+    this.render();
+  }
+
+  update(context: PageLayerContext): void {
+    this.context = context;
+    this.render();
+  }
+
+  unmount(): void {
+    this.svgEl?.remove();
+    this.notesContainerEl?.remove();
+    this.svgEl = null;
+    this.notesContainerEl = null;
+    this.context = null;
+  }
+
+  private attachPointerListeners(svg: SVGSVGElement): void {
+    svg.addEventListener('pointerdown', (ev) => {
+      if (!this.context) return;
+      const rect = svg.getBoundingClientRect();
+      const pt = CoordinateMapper.clientPointToNorm(ev.clientX, ev.clientY, rect);
+
+      if (this.data.tool === 'note') {
+        ev.stopPropagation();
+        this.callbacks.onNoteCreate?.(this.context.pageNumber, pt);
+        return;
+      }
+
+      if (this.data.tool === 'ink') {
+        ev.stopPropagation();
+        svg.setPointerCapture(ev.pointerId);
+        this.activeInkPoints = [pt];
+        const path = document.createElementNS(SVG_NS, 'path');
+        path.setAttribute('fill', 'none');
+        path.setAttribute('stroke', '#ef4444');
+        path.setAttribute('stroke-width', '2.5');
+        path.setAttribute('stroke-linecap', 'round');
+        path.setAttribute('stroke-linejoin', 'round');
+        path.setAttribute('d', this.pointsToSvgPath(this.activeInkPoints));
+        svg.appendChild(path);
+        this.activeInkPath = path;
+      }
+    });
+
+    svg.addEventListener('pointermove', (ev) => {
+      if (this.data.tool !== 'ink' || !this.activeInkPath) return;
+      const rect = svg.getBoundingClientRect();
+      const pt = CoordinateMapper.clientPointToNorm(ev.clientX, ev.clientY, rect);
+      this.activeInkPoints.push(pt);
+      this.activeInkPath.setAttribute('d', this.pointsToSvgPath(this.activeInkPoints));
+    });
+
+    const finishInk = () => {
+      if (this.data.tool !== 'ink' || !this.activeInkPath || !this.context) return;
+      const pts = [...this.activeInkPoints];
+      this.activeInkPoints = [];
+      this.activeInkPath = null;
+      if (pts.length >= 2) {
+        this.callbacks.onInkComplete?.(this.context.pageNumber, pts);
+      }
+    };
+
+    svg.addEventListener('pointerup', finishInk);
+    svg.addEventListener('pointercancel', finishInk);
+  }
+
+  private pointsToSvgPath(points: NormPoint[]): string {
+    return points
+      .map((p, idx) => {
+        const x = (p[0] * 1000).toFixed(2);
+        const y = (p[1] * 1000).toFixed(2);
+        return `${idx === 0 ? 'M' : 'L'} ${x} ${y}`;
+      })
+      .join(' ');
+  }
+
+  private render(): void {
+    if (!this.svgEl || !this.notesContainerEl || !this.context) return;
+    const { pageNumber } = this.context;
+    const { highlights, notes, inks, visibility, tool } = this.data;
+
+    // Only capture pointer events on the SVG canvas when drawing ink or placing notes
+    this.svgEl.style.pointerEvents = tool === 'ink' || tool === 'note' ? 'auto' : 'none';
+    this.svgEl.style.cursor = tool === 'ink' ? 'crosshair' : tool === 'note' ? 'copy' : 'default';
+
+    this.svgEl.innerHTML = '';
+    this.notesContainerEl.innerHTML = '';
+
+    if (visibility.semanticHighlights) {
+      for (const hl of highlights) {
+        if (hl.page !== pageNumber) continue;
+        const fill = hl.color ?? NODE_KIND_COLORS[hl.nodeKind ?? 'concept'] ?? '#facc15';
+        const isProposed = hl.status === 'proposed';
+
+        const g = document.createElementNS(SVG_NS, 'g');
+        g.style.pointerEvents = tool === 'select' ? 'auto' : 'none';
+        g.style.cursor = 'pointer';
+
+        for (const nr of hl.rects) {
+          const [x0, y0, x1, y1] = CoordinateMapper.clampNormRect(nr);
+          const rect = document.createElementNS(SVG_NS, 'rect');
+          rect.setAttribute('x', (x0 * 1000).toFixed(2));
+          rect.setAttribute('y', (y0 * 1000).toFixed(2));
+          rect.setAttribute('width', Math.max(1, (x1 - x0) * 1000).toFixed(2));
+          rect.setAttribute('height', Math.max(1, (y1 - y0) * 1000).toFixed(2));
+          rect.setAttribute('rx', '2');
+          rect.setAttribute('fill', fill);
+          rect.setAttribute('fill-opacity', isProposed ? '0.22' : '0.36');
+          if (isProposed) {
+            rect.setAttribute('stroke', fill);
+            rect.setAttribute('stroke-width', '1');
+            rect.setAttribute('stroke-dasharray', '3 2');
+          }
+          g.appendChild(rect);
+        }
+
+        g.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.callbacks.onHighlightClick?.(hl, g);
+        });
+        g.addEventListener('mouseenter', () => this.callbacks.onHighlightHover?.(hl, g));
+        g.addEventListener('mouseleave', () => this.callbacks.onHighlightHover?.(null, null));
+
+        this.svgEl.appendChild(g);
+      }
+    }
+
+    if (visibility.inkStrokes) {
+      for (const ink of inks) {
+        if (ink.page !== pageNumber || ink.points.length < 2) continue;
+        const path = document.createElementNS(SVG_NS, 'path');
+        path.setAttribute('fill', 'none');
+        path.setAttribute('stroke', ink.color ?? '#ef4444');
+        path.setAttribute('stroke-width', String(ink.strokeWidth ?? 2.5));
+        path.setAttribute('stroke-linecap', 'round');
+        path.setAttribute('stroke-linejoin', 'round');
+        path.setAttribute('d', this.pointsToSvgPath(ink.points));
+        this.svgEl.appendChild(path);
+      }
+    }
+
+    if (visibility.stickyNotes) {
+      for (const note of notes) {
+        if (note.page !== pageNumber) continue;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.title = note.text;
+        btn.textContent = '📝';
+        Object.assign(btn.style, {
+          position: 'absolute',
+          left: `${(note.position[0] * 100).toFixed(3)}%`,
+          top: `${(note.position[1] * 100).toFixed(3)}%`,
+          transform: 'translate(-50%, -50%)',
+          pointerEvents: 'auto',
+          cursor: 'pointer',
+          background: note.color ?? '#fef08a',
+          border: '1px solid rgba(0,0,0,0.2)',
+          borderRadius: '6px',
+          padding: '2px 5px',
+          fontSize: '13px',
+          boxShadow: '0 2px 6px rgba(0,0,0,0.18)',
+        });
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.callbacks.onNoteClick?.(note);
+        });
+        this.notesContainerEl.appendChild(btn);
+      }
+    }
+  }
+}

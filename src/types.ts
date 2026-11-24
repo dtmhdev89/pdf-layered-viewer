@@ -60,6 +60,12 @@ export interface OcgLayerInfo {
   visible: boolean;
 }
 
+export interface PdfOutlineNode {
+  title: string;
+  level: number;
+  page: number;
+}
+
 export interface LayerVisibilityState {
   semanticHighlights: boolean;
   stickyNotes: boolean;
@@ -69,6 +75,12 @@ export interface LayerVisibilityState {
 }
 
 export type InteractionTool = 'select' | 'highlight' | 'note' | 'ink' | 'marquee3d';
+
+export interface SearchHighlightTarget {
+  page: number;
+  query: string;
+  blockNormRect?: NormRect;
+}
 
 export interface PageLayerContext {
   pageNumber: number;

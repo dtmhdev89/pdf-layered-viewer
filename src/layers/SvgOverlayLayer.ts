@@ -8,6 +8,7 @@ import type {
   NormPoint,
   NormRect,
   PageLayerContext,
+  SearchHighlightTarget,
   StickyNoteItem,
 } from '../types.js';
 
@@ -25,6 +26,7 @@ export interface SvgOverlayCallbacks {
   onHighlightClick?: (item: HighlightItem, anchorEl: Element) => void;
   onHighlightHover?: (item: HighlightItem | null, anchorEl: Element | null) => void;
   onNoteClick?: (note: StickyNoteItem) => void;
+  onNoteMove?: (note: StickyNoteItem, newPosition: NormPoint) => void;
   onNoteCreate?: (page: number, position: NormPoint) => void;
   onInkComplete?: (page: number, points: NormPoint[]) => void;
   onMarquee3DComplete?: (page: number, normRect: NormRect) => void;
@@ -36,6 +38,7 @@ export interface SvgOverlayData {
   inks: InkStrokeItem[];
   visibility: LayerVisibilityState;
   tool: InteractionTool;
+  searchHighlight?: SearchHighlightTarget | null;
 }
 
 /**
@@ -225,8 +228,8 @@ export class SvgOverlayLayer implements LayerPlugin {
 
   private render(): void {
     if (!this.svgEl || !this.notesContainerEl || !this.context) return;
-    const { pageNumber } = this.context;
-    const { highlights, notes, inks, visibility, tool } = this.data;
+    const { pageNumber, pageElement } = this.context;
+    const { highlights, notes, inks, visibility, tool, searchHighlight } = this.data;
 
     // Only capture pointer events on the SVG canvas when drawing ink, marquee3d, or placing notes
     const interactive = tool === 'ink' || tool === 'note' || tool === 'marquee3d';
@@ -307,7 +310,8 @@ export class SvgOverlayLayer implements LayerPlugin {
           top: `${(note.position[1] * 100).toFixed(3)}%`,
           transform: 'translate(-50%, -50%)',
           pointerEvents: 'auto',
-          cursor: 'pointer',
+          cursor: 'grab',
+          touchAction: 'none',
           background: note.color ?? '#fef08a',
           border: '1px solid rgba(0,0,0,0.2)',
           borderRadius: '6px',
@@ -315,11 +319,102 @@ export class SvgOverlayLayer implements LayerPlugin {
           fontSize: '13px',
           boxShadow: '0 2px 6px rgba(0,0,0,0.18)',
         });
-        btn.addEventListener('click', (e) => {
+
+        let dragStart: { x: number; y: number; moved: boolean; pos: NormPoint } | null = null;
+        btn.addEventListener('pointerdown', (e) => {
           e.stopPropagation();
-          this.callbacks.onNoteClick?.(note);
+          btn.setPointerCapture(e.pointerId);
+          btn.style.cursor = 'grabbing';
+          dragStart = { x: e.clientX, y: e.clientY, moved: false, pos: note.position };
+        });
+        btn.addEventListener('pointermove', (e) => {
+          if (!dragStart || !this.notesContainerEl) return;
+          if (!dragStart.moved && Math.hypot(e.clientX - dragStart.x, e.clientY - dragStart.y) > 4) {
+            dragStart.moved = true;
+          }
+          if (dragStart.moved) {
+            const pos = CoordinateMapper.clientPointToNorm(
+              e.clientX,
+              e.clientY,
+              this.notesContainerEl.getBoundingClientRect(),
+            );
+            dragStart.pos = pos;
+            btn.style.left = `${(pos[0] * 100).toFixed(3)}%`;
+            btn.style.top = `${(pos[1] * 100).toFixed(3)}%`;
+          }
+        });
+        btn.addEventListener('pointerup', (e) => {
+          e.stopPropagation();
+          btn.style.cursor = 'grab';
+          if (!dragStart) return;
+          const { moved, pos } = dragStart;
+          dragStart = null;
+          if (moved) {
+            this.callbacks.onNoteMove?.(note, pos);
+          } else {
+            this.callbacks.onNoteClick?.(note);
+          }
+        });
+        btn.addEventListener('pointercancel', () => {
+          btn.style.cursor = 'grab';
+          dragStart = null;
         });
         this.notesContainerEl.appendChild(btn);
+      }
+    }
+
+    // Search match highlight (block frame + exact TextLayer span matches + auto-scroll)
+    if (searchHighlight && searchHighlight.page === pageNumber) {
+      let scrollTargetEl: Element | null = null;
+
+      if (searchHighlight.blockNormRect) {
+        const [bx0, by0, bx1, by1] = CoordinateMapper.clampNormRect(searchHighlight.blockNormRect);
+        const blockRect = document.createElementNS(SVG_NS, 'rect');
+        blockRect.setAttribute('x', (bx0 * 1000).toFixed(2));
+        blockRect.setAttribute('y', (by0 * 1000).toFixed(2));
+        blockRect.setAttribute('width', Math.max(2, (bx1 - bx0) * 1000).toFixed(2));
+        blockRect.setAttribute('height', Math.max(2, (by1 - by0) * 1000).toFixed(2));
+        blockRect.setAttribute('rx', '4');
+        blockRect.setAttribute('fill', 'rgba(249, 115, 22, 0.10)');
+        blockRect.setAttribute('stroke', '#ea580c');
+        blockRect.setAttribute('stroke-width', '2.5');
+        blockRect.setAttribute('stroke-dasharray', '6 3');
+        this.svgEl.appendChild(blockRect);
+        scrollTargetEl = blockRect;
+      }
+
+      const q = searchHighlight.query.trim().toLowerCase();
+      if (q.length >= 2) {
+        const pageBox = pageElement.getBoundingClientRect();
+        if (pageBox.width > 0 && pageBox.height > 0) {
+          const spans = pageElement.querySelectorAll('.cr-pdf-text-layer span');
+          for (const sp of spans) {
+            const txt = (sp.textContent ?? '').toLowerCase();
+            if (!txt.includes(q)) continue;
+            const r = sp.getBoundingClientRect();
+            const nx0 = CoordinateMapper.clamp01((r.left - pageBox.left) / pageBox.width);
+            const ny0 = CoordinateMapper.clamp01((r.top - pageBox.top) / pageBox.height);
+            const nx1 = CoordinateMapper.clamp01((r.right - pageBox.left) / pageBox.width);
+            const ny1 = CoordinateMapper.clamp01((r.bottom - pageBox.top) / pageBox.height);
+            const hitRect = document.createElementNS(SVG_NS, 'rect');
+            hitRect.setAttribute('x', (nx0 * 1000).toFixed(2));
+            hitRect.setAttribute('y', (ny0 * 1000).toFixed(2));
+            hitRect.setAttribute('width', Math.max(2, (nx1 - nx0) * 1000).toFixed(2));
+            hitRect.setAttribute('height', Math.max(2, (ny1 - ny0) * 1000).toFixed(2));
+            hitRect.setAttribute('rx', '2');
+            hitRect.setAttribute('fill', 'rgba(249, 115, 22, 0.45)');
+            hitRect.setAttribute('stroke', '#c2410c');
+            hitRect.setAttribute('stroke-width', '1');
+            this.svgEl.appendChild(hitRect);
+            if (!scrollTargetEl) scrollTargetEl = hitRect;
+          }
+        }
+      }
+
+      if (scrollTargetEl && 'scrollIntoView' in scrollTargetEl) {
+        requestAnimationFrame(() => {
+          scrollTargetEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        });
       }
     }
   }

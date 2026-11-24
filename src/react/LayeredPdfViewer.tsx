@@ -9,7 +9,9 @@ import type {
   InteractionTool,
   LayerVisibilityState,
   OcgLayerInfo,
+  PdfOutlineNode,
   Popup3DRegion,
+  SearchHighlightTarget,
   StickyNoteItem,
 } from '../types.js';
 
@@ -22,11 +24,16 @@ export interface LayeredPdfViewerProps {
   notes?: StickyNoteItem[];
   inks?: InkStrokeItem[];
   popup3dRegions?: Popup3DRegion[];
+  searchHighlight?: SearchHighlightTarget | null;
   visibility: LayerVisibilityState;
   tool?: InteractionTool;
   callbacks?: SvgOverlayCallbacks & Popup3DCallbacks;
   onPageTurnRequest?: (direction: 'next' | 'prev') => void;
-  onDocumentLoaded?: (info: { numPages: number; ocgLayers: OcgLayerInfo[] }) => void;
+  onDocumentLoaded?: (info: {
+    numPages: number;
+    ocgLayers: OcgLayerInfo[];
+    outline: PdfOutlineNode[];
+  }) => void;
   className?: string;
 }
 
@@ -42,6 +49,7 @@ export const LayeredPdfViewer: React.FC<LayeredPdfViewerProps> = ({
   notes = [],
   inks = [],
   popup3dRegions = [],
+  searchHighlight = null,
   visibility,
   tool = 'select',
   callbacks = {},
@@ -77,9 +85,12 @@ export const LayeredPdfViewer: React.FC<LayeredPdfViewerProps> = ({
         }
         await docRef.current?.destroy();
         docRef.current = doc;
+        const outline = await doc.getOutline();
+        if (cancelled) return;
         onDocumentLoaded?.({
           numPages: doc.numPages,
           ocgLayers: doc.getOcgLayers(),
+          outline,
         });
         setDocReady((c) => c + 1);
       } catch (err) {
@@ -99,7 +110,7 @@ export const LayeredPdfViewer: React.FC<LayeredPdfViewerProps> = ({
   useEffect(() => {
     if (!hostRef.current) return;
     const svgLayer = new SvgOverlayLayer(
-      { highlights, notes, inks, visibility, tool },
+      { highlights, notes, inks, visibility, tool, searchHighlight },
       callbacks,
     );
     const popupLayer = new Popup3DLayer(popup3dRegions, visibility.popup3d, callbacks);
@@ -150,9 +161,9 @@ export const LayeredPdfViewer: React.FC<LayeredPdfViewerProps> = ({
 
   // Fast overlay updates without re-rendering PDF Canvas
   useEffect(() => {
-    svgLayerRef.current?.setData({ highlights, notes, inks, visibility, tool });
+    svgLayerRef.current?.setData({ highlights, notes, inks, visibility, tool, searchHighlight });
     popupLayerRef.current?.setState(popup3dRegions, visibility.popup3d);
-  }, [highlights, notes, inks, popup3dRegions, visibility, tool]);
+  }, [highlights, notes, inks, popup3dRegions, visibility, tool, searchHighlight]);
 
   if (error) {
     return (

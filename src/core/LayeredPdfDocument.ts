@@ -1,6 +1,6 @@
 import * as pdfjsLib from 'pdfjs-dist';
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
-import type { OcgLayerInfo } from '../types.js';
+import type { OcgLayerInfo, PdfOutlineNode } from '../types.js';
 
 export interface LoadDocumentOptions {
   data?: Uint8Array | ArrayBuffer;
@@ -77,5 +77,38 @@ export class LayeredPdfDocument {
 
   async destroy(): Promise<void> {
     await this.doc.destroy();
+  }
+
+  async getOutline(): Promise<PdfOutlineNode[]> {
+    const rawOutline = await this.doc.getOutline().catch(() => null);
+    if (!rawOutline || rawOutline.length === 0) return [];
+    const nodes: PdfOutlineNode[] = [];
+
+    const walk = async (items: typeof rawOutline, level: number) => {
+      for (const item of items) {
+        let pageNum: number | null = null;
+        try {
+          let dest = item.dest;
+          if (typeof dest === 'string') {
+            dest = await this.doc.getDestination(dest);
+          }
+          if (Array.isArray(dest) && dest[0]) {
+            const pageIdx = await this.doc.getPageIndex(dest[0] as never);
+            pageNum = pageIdx + 1;
+          }
+        } catch {
+          pageNum = null;
+        }
+        if (pageNum !== null) {
+          nodes.push({ title: item.title, level, page: pageNum });
+        }
+        if (item.items && item.items.length > 0) {
+          await walk(item.items, level + 1);
+        }
+      }
+    };
+
+    await walk(rawOutline, 1);
+    return nodes;
   }
 }

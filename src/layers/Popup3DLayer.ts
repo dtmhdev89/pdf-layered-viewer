@@ -2,12 +2,13 @@ import { CoordinateMapper } from '../coordinates.js';
 import type { LayerPlugin, PageLayerContext, Popup3DRegion } from '../types.js';
 
 export interface Popup3DCallbacks {
-  onRegionClick?: (region: Popup3DRegion) => void;
+  onRegionClick?: (region: Popup3DRegion, croppedDataUrl?: string) => void;
 }
 
 /**
  * Isolated 2.5D CSS Perspective Pop-up Sibling Layer.
- * Never wraps Base Canvas or TextLayer in `preserve-3d` so page typography remains crisp.
+ * Crops the actual Figure bitmap from `context.sourceCanvas` so illustrations
+ * physically lift out of the page without wrapping Base Canvas or TextLayer in `preserve-3d`.
  */
 export class Popup3DLayer implements LayerPlugin {
   readonly id = 'popup-3d-layer';
@@ -40,7 +41,7 @@ export class Popup3DLayer implements LayerPlugin {
       height: '100%',
       zIndex: '5',
       pointerEvents: 'none',
-      perspective: '1000px',
+      perspective: '1200px',
     });
     context.pageElement.appendChild(div);
     this.containerEl = div;
@@ -63,7 +64,7 @@ export class Popup3DLayer implements LayerPlugin {
     this.containerEl.innerHTML = '';
     if (!this.visible) return;
 
-    const { pageNumber } = this.context;
+    const { pageNumber, sourceCanvas } = this.context;
     for (const reg of this.regions) {
       if (reg.page !== pageNumber) continue;
       const [x0, y0, x1, y1] = CoordinateMapper.clampNormRect(reg.normRect);
@@ -77,16 +78,63 @@ export class Popup3DLayer implements LayerPlugin {
         height: `${((y1 - y0) * 100).toFixed(3)}%`,
         pointerEvents: 'auto',
         cursor: 'pointer',
-        border: '1.5px dashed rgba(56, 189, 248, 0.75)',
+        border: '1px solid rgba(56, 189, 248, 0.45)',
         borderRadius: '6px',
-        background: 'rgba(56, 189, 248, 0.06)',
+        background: 'transparent',
         transformStyle: 'preserve-3d',
         transformOrigin: 'bottom center',
-        transition: 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms ease',
+        transition: 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 240ms ease, border-color 240ms ease',
+        overflow: 'hidden',
       });
 
+      // Crop real figure pixels from Base Canvas so the illustration physically pops out
+      let croppedDataUrl: string | undefined;
+      if (sourceCanvas && sourceCanvas.width > 0 && sourceCanvas.height > 0) {
+        const sx = Math.floor(x0 * sourceCanvas.width);
+        const sy = Math.floor(y0 * sourceCanvas.height);
+        const sw = Math.max(1, Math.floor((x1 - x0) * sourceCanvas.width));
+        const sh = Math.max(1, Math.floor((y1 - y0) * sourceCanvas.height));
+
+        const cropCanvas = document.createElement('canvas');
+        cropCanvas.width = sw;
+        cropCanvas.height = sh;
+        Object.assign(cropCanvas.style, {
+          width: '100%',
+          height: '100%',
+          display: 'block',
+          opacity: '0',
+          transition: 'opacity 180ms ease',
+          background: '#ffffff',
+        });
+
+        const cropCtx = cropCanvas.getContext('2d');
+        if (cropCtx) {
+          cropCtx.drawImage(sourceCanvas, sx, sy, sw, sh, 0, 0, sw, sh);
+          try {
+            croppedDataUrl = cropCanvas.toDataURL('image/png');
+          } catch {
+            croppedDataUrl = undefined;
+          }
+        }
+        card.appendChild(cropCanvas);
+
+        const elev = reg.elevationPx ?? 28;
+        card.addEventListener('mouseenter', () => {
+          cropCanvas.style.opacity = '1';
+          card.style.borderColor = 'rgba(2, 132, 199, 0.9)';
+          card.style.transform = `translateZ(${elev}px) scale(1.03) rotateX(3deg)`;
+          card.style.boxShadow = '0 18px 34px rgba(15, 23, 42, 0.28)';
+        });
+        card.addEventListener('mouseleave', () => {
+          cropCanvas.style.opacity = '0';
+          card.style.borderColor = 'rgba(56, 189, 248, 0.45)';
+          card.style.transform = 'translateZ(0px) scale(1) rotateX(0deg)';
+          card.style.boxShadow = 'none';
+        });
+      }
+
       const badge = document.createElement('span');
-      badge.textContent = `3D Pop-up: ${reg.title}`;
+      badge.textContent = `🧊 3D: ${reg.title}`;
       Object.assign(badge.style, {
         position: 'absolute',
         top: '4px',
@@ -101,18 +149,9 @@ export class Popup3DLayer implements LayerPlugin {
       });
       card.appendChild(badge);
 
-      const elev = reg.elevationPx ?? 22;
-      card.addEventListener('mouseenter', () => {
-        card.style.transform = `translateZ(${elev}px) rotateX(4deg)`;
-        card.style.boxShadow = '0 14px 28px rgba(15, 23, 42, 0.22)';
-      });
-      card.addEventListener('mouseleave', () => {
-        card.style.transform = 'translateZ(0px) rotateX(0deg)';
-        card.style.boxShadow = 'none';
-      });
       card.addEventListener('click', (e) => {
         e.stopPropagation();
-        this.callbacks.onRegionClick?.(reg);
+        this.callbacks.onRegionClick?.(reg, croppedDataUrl);
       });
 
       this.containerEl.appendChild(card);

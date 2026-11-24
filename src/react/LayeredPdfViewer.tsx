@@ -25,6 +25,7 @@ export interface LayeredPdfViewerProps {
   visibility: LayerVisibilityState;
   tool?: InteractionTool;
   callbacks?: SvgOverlayCallbacks & Popup3DCallbacks;
+  onPageTurnRequest?: (direction: 'next' | 'prev') => void;
   onDocumentLoaded?: (info: { numPages: number; ocgLayers: OcgLayerInfo[] }) => void;
   className?: string;
 }
@@ -44,6 +45,7 @@ export const LayeredPdfViewer: React.FC<LayeredPdfViewerProps> = ({
   visibility,
   tool = 'select',
   callbacks = {},
+  onPageTurnRequest,
   onDocumentLoaded,
   className,
 }) => {
@@ -52,6 +54,9 @@ export const LayeredPdfViewer: React.FC<LayeredPdfViewerProps> = ({
   const pageViewRef = useRef<LayeredPdfPageView | null>(null);
   const svgLayerRef = useRef<SvgOverlayLayer | null>(null);
   const popupLayerRef = useRef<Popup3DLayer | null>(null);
+  const prevPageRef = useRef<number>(pageNumber);
+  const onTurnRef = useRef(onPageTurnRequest);
+  onTurnRef.current = onPageTurnRequest;
   const [docReady, setDocReady] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
@@ -98,7 +103,11 @@ export const LayeredPdfViewer: React.FC<LayeredPdfViewerProps> = ({
       callbacks,
     );
     const popupLayer = new Popup3DLayer(popup3dRegions, visibility.popup3d, callbacks);
-    const pageView = new LayeredPdfPageView(hostRef.current, [svgLayer, popupLayer]);
+    const pageView = new LayeredPdfPageView(
+      hostRef.current,
+      [svgLayer, popupLayer],
+      { onPageTurnRequest: (dir) => onTurnRef.current?.(dir) },
+    );
 
     svgLayerRef.current = svgLayer;
     popupLayerRef.current = popupLayer;
@@ -119,13 +128,22 @@ export const LayeredPdfViewer: React.FC<LayeredPdfViewerProps> = ({
     const pageView = pageViewRef.current;
     if (!doc || !pageView || docReady === 0) return;
 
+    const prevPage = prevPageRef.current;
+    prevPageRef.current = pageNumber;
+    if (prevPage !== pageNumber) {
+      const snap = pageView.captureSnapshot();
+      if (snap) {
+        pageView.playPageTurnAnimation(snap, pageNumber > prevPage ? 'next' : 'prev');
+      }
+    }
+
     const timer = window.setTimeout(() => {
       void pageView.render(doc, {
         pageNumber,
         scale,
         hiddenOcgIds: visibility.hiddenOcgIds,
       });
-    }, 60);
+    }, 45);
 
     return () => window.clearTimeout(timer);
   }, [docReady, pageNumber, scale, hiddenOcgKey]);

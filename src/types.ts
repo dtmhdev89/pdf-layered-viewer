@@ -68,11 +68,12 @@ export interface LayerVisibilityState {
   hiddenOcgIds: Set<string>;
 }
 
-export type InteractionTool = 'select' | 'highlight' | 'note' | 'ink';
+export type InteractionTool = 'select' | 'highlight' | 'note' | 'ink' | 'marquee3d';
 
 export interface PageLayerContext {
   pageNumber: number;
   pageElement: HTMLElement;
+  sourceCanvas?: HTMLCanvasElement;
   viewportWidth: number;
   viewportHeight: number;
   scale: number;

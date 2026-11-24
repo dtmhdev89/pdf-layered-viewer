@@ -6,6 +6,7 @@ import type {
   LayerPlugin,
   LayerVisibilityState,
   NormPoint,
+  NormRect,
   PageLayerContext,
   StickyNoteItem,
 } from '../types.js';
@@ -26,6 +27,7 @@ export interface SvgOverlayCallbacks {
   onNoteClick?: (note: StickyNoteItem) => void;
   onNoteCreate?: (page: number, position: NormPoint) => void;
   onInkComplete?: (page: number, points: NormPoint[]) => void;
+  onMarquee3DComplete?: (page: number, normRect: NormRect) => void;
 }
 
 export interface SvgOverlayData {
@@ -49,6 +51,8 @@ export class SvgOverlayLayer implements LayerPlugin {
   private callbacks: SvgOverlayCallbacks;
   private activeInkPoints: NormPoint[] = [];
   private activeInkPath: SVGPathElement | null = null;
+  private marqueeStart: NormPoint | null = null;
+  private marqueeRectEl: SVGRectElement | null = null;
 
   constructor(data: SvgOverlayData, callbacks: SvgOverlayCallbacks = {}) {
     this.data = data;
@@ -121,6 +125,24 @@ export class SvgOverlayLayer implements LayerPlugin {
         return;
       }
 
+      if (this.data.tool === 'marquee3d') {
+        ev.stopPropagation();
+        svg.setPointerCapture(ev.pointerId);
+        this.marqueeStart = pt;
+        const rectEl = document.createElementNS(SVG_NS, 'rect');
+        rectEl.setAttribute('fill', 'rgba(56, 189, 248, 0.18)');
+        rectEl.setAttribute('stroke', '#0284c7');
+        rectEl.setAttribute('stroke-width', '2');
+        rectEl.setAttribute('stroke-dasharray', '5 3');
+        rectEl.setAttribute('x', (pt[0] * 1000).toFixed(2));
+        rectEl.setAttribute('y', (pt[1] * 1000).toFixed(2));
+        rectEl.setAttribute('width', '0');
+        rectEl.setAttribute('height', '0');
+        svg.appendChild(rectEl);
+        this.marqueeRectEl = rectEl;
+        return;
+      }
+
       if (this.data.tool === 'ink') {
         ev.stopPropagation();
         svg.setPointerCapture(ev.pointerId);
@@ -138,6 +160,21 @@ export class SvgOverlayLayer implements LayerPlugin {
     });
 
     svg.addEventListener('pointermove', (ev) => {
+      if (this.data.tool === 'marquee3d' && this.marqueeStart && this.marqueeRectEl) {
+        const rect = svg.getBoundingClientRect();
+        const pt = CoordinateMapper.clientPointToNorm(ev.clientX, ev.clientY, rect);
+        const [x0, y0, x1, y1] = CoordinateMapper.clampNormRect([
+          this.marqueeStart[0],
+          this.marqueeStart[1],
+          pt[0],
+          pt[1],
+        ]);
+        this.marqueeRectEl.setAttribute('x', (x0 * 1000).toFixed(2));
+        this.marqueeRectEl.setAttribute('y', (y0 * 1000).toFixed(2));
+        this.marqueeRectEl.setAttribute('width', ((x1 - x0) * 1000).toFixed(2));
+        this.marqueeRectEl.setAttribute('height', ((y1 - y0) * 1000).toFixed(2));
+        return;
+      }
       if (this.data.tool !== 'ink' || !this.activeInkPath) return;
       const rect = svg.getBoundingClientRect();
       const pt = CoordinateMapper.clientPointToNorm(ev.clientX, ev.clientY, rect);
@@ -145,7 +182,24 @@ export class SvgOverlayLayer implements LayerPlugin {
       this.activeInkPath.setAttribute('d', this.pointsToSvgPath(this.activeInkPoints));
     });
 
-    const finishInk = () => {
+    const finishPointer = (ev: PointerEvent) => {
+      if (this.data.tool === 'marquee3d' && this.marqueeStart && this.context) {
+        const rect = svg.getBoundingClientRect();
+        const pt = CoordinateMapper.clientPointToNorm(ev.clientX, ev.clientY, rect);
+        const normRect = CoordinateMapper.clampNormRect([
+          this.marqueeStart[0],
+          this.marqueeStart[1],
+          pt[0],
+          pt[1],
+        ]);
+        this.marqueeRectEl?.remove();
+        this.marqueeRectEl = null;
+        this.marqueeStart = null;
+        if (normRect[2] - normRect[0] >= 0.025 && normRect[3] - normRect[1] >= 0.02) {
+          this.callbacks.onMarquee3DComplete?.(this.context.pageNumber, normRect);
+        }
+        return;
+      }
       if (this.data.tool !== 'ink' || !this.activeInkPath || !this.context) return;
       const pts = [...this.activeInkPoints];
       this.activeInkPoints = [];
@@ -155,8 +209,8 @@ export class SvgOverlayLayer implements LayerPlugin {
       }
     };
 
-    svg.addEventListener('pointerup', finishInk);
-    svg.addEventListener('pointercancel', finishInk);
+    svg.addEventListener('pointerup', finishPointer);
+    svg.addEventListener('pointercancel', finishPointer);
   }
 
   private pointsToSvgPath(points: NormPoint[]): string {
@@ -174,9 +228,15 @@ export class SvgOverlayLayer implements LayerPlugin {
     const { pageNumber } = this.context;
     const { highlights, notes, inks, visibility, tool } = this.data;
 
-    // Only capture pointer events on the SVG canvas when drawing ink or placing notes
-    this.svgEl.style.pointerEvents = tool === 'ink' || tool === 'note' ? 'auto' : 'none';
-    this.svgEl.style.cursor = tool === 'ink' ? 'crosshair' : tool === 'note' ? 'copy' : 'default';
+    // Only capture pointer events on the SVG canvas when drawing ink, marquee3d, or placing notes
+    const interactive = tool === 'ink' || tool === 'note' || tool === 'marquee3d';
+    this.svgEl.style.pointerEvents = interactive ? 'auto' : 'none';
+    this.svgEl.style.cursor =
+      tool === 'ink' || tool === 'marquee3d'
+        ? 'crosshair'
+        : tool === 'note'
+          ? 'copy'
+          : 'default';
 
     this.svgEl.innerHTML = '';
     this.notesContainerEl.innerHTML = '';

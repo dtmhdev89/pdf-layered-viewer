@@ -10,6 +10,10 @@ export interface LayeredPageOptions {
   plugins?: LayerPlugin[];
 }
 
+export interface EdgePeelCallbacks {
+  onPageTurnRequest?: (direction: 'next' | 'prev') => void;
+}
+
 /**
  * Imperative PDF page controller managing:
  * - Layer 0: HiDPI Base Canvas (`canvas.width = vp.width * dpr`)
@@ -25,8 +29,14 @@ export class LayeredPdfPageView {
   private renderTask: RenderTask | null = null;
   private textLayerTask: pdfjsLib.TextLayer | null = null;
   private currentContext: PageLayerContext | null = null;
+  private edgeCallbacks: EdgePeelCallbacks;
 
-  constructor(parentEl: HTMLElement, plugins: LayerPlugin[] = []) {
+  constructor(
+    parentEl: HTMLElement,
+    plugins: LayerPlugin[] = [],
+    edgeCallbacks: EdgePeelCallbacks = {},
+  ) {
+    this.edgeCallbacks = edgeCallbacks;
     const container = document.createElement('div');
     container.classList.add('cr-pdf-page');
     Object.assign(container.style, {
@@ -59,12 +69,140 @@ export class LayeredPdfPageView {
 
     container.appendChild(canvas);
     container.appendChild(textLayer);
+    this.mountEdgePeelZones(container);
     parentEl.appendChild(container);
 
     this.containerEl = container;
     this.canvasEl = canvas;
     this.textLayerEl = textLayer;
     this.plugins = plugins;
+  }
+
+  /**
+   * Captures current Base Canvas pixels for 2.5D Double-Buffer Page Turn transitions.
+   */
+  captureSnapshot(): HTMLCanvasElement | null {
+    if (this.canvasEl.width === 0 || this.canvasEl.height === 0) return null;
+    const snap = document.createElement('canvas');
+    snap.width = this.canvasEl.width;
+    snap.height = this.canvasEl.height;
+    snap.style.width = this.canvasEl.style.width;
+    snap.style.height = this.canvasEl.style.height;
+    const ctx = snap.getContext('2d');
+    if (!ctx) return null;
+    ctx.drawImage(this.canvasEl, 0, 0);
+    return snap;
+  }
+
+  /**
+   * Animates a tactile 2.5D page turn (600ms) with dynamic spine shadow
+   * over the newly rendered page without blurring TextLayer.
+   */
+  playPageTurnAnimation(snapshot: HTMLCanvasElement, direction: 'next' | 'prev'): void {
+    const stage = document.createElement('div');
+    Object.assign(stage.style, {
+      position: 'absolute',
+      inset: '0',
+      zIndex: '20',
+      pointerEvents: 'none',
+      perspective: '1800px',
+      overflow: 'visible',
+    });
+
+    const sheet = document.createElement('div');
+    Object.assign(sheet.style, {
+      position: 'relative',
+      width: '100%',
+      height: '100%',
+      transformStyle: 'preserve-3d',
+      transformOrigin: direction === 'next' ? 'left center' : 'right center',
+      transform: 'rotateY(0deg)',
+      boxShadow: '0 16px 40px rgba(15, 23, 42, 0.32)',
+      transition:
+        'transform 600ms cubic-bezier(0.22, 0.75, 0.25, 1), opacity 600ms ease',
+    });
+
+    Object.assign(snapshot.style, {
+      display: 'block',
+      width: '100%',
+      height: '100%',
+      backfaceVisibility: 'hidden',
+    });
+
+    // Dynamic spine shadow gradient overlay
+    const spineShadow = document.createElement('div');
+    Object.assign(spineShadow.style, {
+      position: 'absolute',
+      inset: '0',
+      background:
+        direction === 'next'
+          ? 'linear-gradient(to right, rgba(15,23,42,0.22) 0%, rgba(15,23,42,0.04) 22%, rgba(255,255,255,0.12) 100%)'
+          : 'linear-gradient(to left, rgba(15,23,42,0.22) 0%, rgba(15,23,42,0.04) 22%, rgba(255,255,255,0.12) 100%)',
+      opacity: '0',
+      transition: 'opacity 300ms ease',
+      pointerEvents: 'none',
+    });
+
+    sheet.appendChild(snapshot);
+    sheet.appendChild(spineShadow);
+    stage.appendChild(sheet);
+    this.containerEl.appendChild(stage);
+
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        spineShadow.style.opacity = '1';
+        sheet.style.transform =
+          direction === 'next' ? 'rotateY(-135deg)' : 'rotateY(135deg)';
+        sheet.style.opacity = '0.2';
+      });
+    });
+
+    window.setTimeout(() => {
+      stage.remove();
+    }, 620);
+  }
+
+  private mountEdgePeelZones(container: HTMLElement): void {
+    const createZone = (side: 'left' | 'right') => {
+      const zone = document.createElement('div');
+      Object.assign(zone.style, {
+        position: 'absolute',
+        top: '0',
+        bottom: '0',
+        [side]: '0',
+        width: '9%',
+        minWidth: '28px',
+        maxWidth: '64px',
+        zIndex: '6',
+        cursor: side === 'right' ? 'grab' : 'grab',
+      });
+      zone.title = side === 'right' ? 'Kéo sang trái để sang trang' : 'Kéo sang phải để lùi trang';
+
+      let startX: number | null = null;
+      zone.addEventListener('pointerdown', (ev) => {
+        if (!this.edgeCallbacks.onPageTurnRequest) return;
+        startX = ev.clientX;
+        zone.setPointerCapture(ev.pointerId);
+      });
+      zone.addEventListener('pointerup', (ev) => {
+        if (startX === null) return;
+        const dx = ev.clientX - startX;
+        startX = null;
+        const threshold = Math.max(36, this.containerEl.clientWidth * 0.08);
+        if (side === 'right' && dx < -threshold) {
+          this.edgeCallbacks.onPageTurnRequest?.('next');
+        } else if (side === 'left' && dx > threshold) {
+          this.edgeCallbacks.onPageTurnRequest?.('prev');
+        }
+      });
+      zone.addEventListener('pointercancel', () => {
+        startX = null;
+      });
+      return zone;
+    };
+
+    container.appendChild(createZone('left'));
+    container.appendChild(createZone('right'));
   }
 
   async render(doc: LayeredPdfDocument, options: LayeredPageOptions): Promise<void> {
@@ -115,6 +253,7 @@ export class LayeredPdfPageView {
     const context: PageLayerContext = {
       pageNumber: options.pageNumber,
       pageElement: this.containerEl,
+      sourceCanvas: this.canvasEl,
       viewportWidth: viewport.width,
       viewportHeight: viewport.height,
       scale: options.scale,

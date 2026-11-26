@@ -35,6 +35,15 @@ export interface StickyNoteItem {
   createdAt: string;
 }
 
+export interface PageKeywordItem {
+  id: string;
+  page: number; // 1-indexed
+  term: string;
+  rects: NormRect[];
+  score?: number;
+  saved?: boolean;
+}
+
 export interface InkStrokeItem {
   id: string;
   page: number; // 1-indexed
@@ -74,7 +83,7 @@ export interface LayerVisibilityState {
   hiddenOcgIds: Set<string>;
 }
 
-export type InteractionTool = 'select' | 'highlight' | 'note' | 'ink' | 'marquee3d';
+export type InteractionTool = 'select' | 'highlight' | 'note' | 'ink' | 'marquee3d' | 'markKeyword';
 
 export interface SearchHighlightTarget {
   page: number;

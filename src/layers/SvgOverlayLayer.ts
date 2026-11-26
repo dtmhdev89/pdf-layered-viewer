@@ -7,6 +7,7 @@ import type {
   LayerVisibilityState,
   NormPoint,
   NormRect,
+  PageKeywordItem,
   PageLayerContext,
   SearchHighlightTarget,
   StickyNoteItem,
@@ -22,6 +23,49 @@ const NODE_KIND_COLORS: Record<string, string> = {
   agent: '#fb923c',       // orange-400
 };
 
+export function extractSelectionNormRects(
+  selection: Selection | null,
+  pageElement: HTMLElement,
+): { term: string; rects: NormRect[] } | null {
+  if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return null;
+  const term = selection.toString().replace(/\s+/g, ' ').trim();
+  if (!term) return null;
+
+  const range = selection.getRangeAt(0);
+  if (!pageElement.contains(range.commonAncestorContainer)) return null;
+
+  const pageBox = pageElement.getBoundingClientRect();
+  if (pageBox.width <= 0 || pageBox.height <= 0) return null;
+
+  const rawRects = Array.from(range.getClientRects()).filter((r) => r.width >= 1 && r.height >= 1);
+  if (rawRects.length === 0) return null;
+
+  // Merge client rects on the same line into tight normalized rects
+  const merged: Array<{ left: number; top: number; right: number; bottom: number }> = [];
+  for (const r of rawRects) {
+    const prev = merged[merged.length - 1];
+    if (prev && Math.abs(r.top - prev.top) <= 4 && Math.abs(r.bottom - prev.bottom) <= 4) {
+      prev.left = Math.min(prev.left, r.left);
+      prev.top = Math.min(prev.top, r.top);
+      prev.right = Math.max(prev.right, r.right);
+      prev.bottom = Math.max(prev.bottom, r.bottom);
+    } else {
+      merged.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
+    }
+  }
+
+  const rects: NormRect[] = merged.map((r) =>
+    CoordinateMapper.clampNormRect([
+      (r.left - pageBox.left) / pageBox.width,
+      (r.top - pageBox.top) / pageBox.height,
+      (r.right - pageBox.left) / pageBox.width,
+      (r.bottom - pageBox.top) / pageBox.height,
+    ]),
+  );
+
+  return { term, rects };
+}
+
 export interface SvgOverlayCallbacks {
   onHighlightClick?: (item: HighlightItem, anchorEl: Element) => void;
   onHighlightHover?: (item: HighlightItem | null, anchorEl: Element | null) => void;
@@ -30,12 +74,15 @@ export interface SvgOverlayCallbacks {
   onNoteCreate?: (page: number, position: NormPoint) => void;
   onInkComplete?: (page: number, points: NormPoint[]) => void;
   onMarquee3DComplete?: (page: number, normRect: NormRect) => void;
+  onMarkKeywordComplete?: (page: number, normRects: NormRect[], term: string) => void;
+  onPageKeywordClick?: (keyword: PageKeywordItem, anchorEl: Element) => void;
 }
 
 export interface SvgOverlayData {
   highlights: HighlightItem[];
   notes: StickyNoteItem[];
   inks: InkStrokeItem[];
+  pageKeywords?: PageKeywordItem[];
   visibility: LayerVisibilityState;
   tool: InteractionTool;
   searchHighlight?: SearchHighlightTarget | null;
@@ -56,6 +103,14 @@ export class SvgOverlayLayer implements LayerPlugin {
   private activeInkPath: SVGPathElement | null = null;
   private marqueeStart: NormPoint | null = null;
   private marqueeRectEl: SVGRectElement | null = null;
+  private onTextMouseUp = () => {
+    if (this.data.tool !== 'markKeyword' || !this.context) return;
+    const sel = window.getSelection();
+    const picked = extractSelectionNormRects(sel, this.context.pageElement);
+    if (!picked) return;
+    sel?.removeAllRanges();
+    this.callbacks.onMarkKeywordComplete?.(this.context.pageNumber, picked.rects, picked.term);
+  };
 
   constructor(data: SvgOverlayData, callbacks: SvgOverlayCallbacks = {}) {
     this.data = data;
@@ -95,6 +150,8 @@ export class SvgOverlayLayer implements LayerPlugin {
     });
 
     this.attachPointerListeners(svg);
+    context.pageElement.dataset.pageNumber = String(context.pageNumber);
+    context.pageElement.addEventListener('mouseup', this.onTextMouseUp);
     context.pageElement.appendChild(svg);
     context.pageElement.appendChild(notesDiv);
 
@@ -104,11 +161,18 @@ export class SvgOverlayLayer implements LayerPlugin {
   }
 
   update(context: PageLayerContext): void {
+    if (this.context && this.context.pageElement !== context.pageElement) {
+      this.context.pageElement.removeEventListener('mouseup', this.onTextMouseUp);
+    }
     this.context = context;
+    context.pageElement.dataset.pageNumber = String(context.pageNumber);
+    context.pageElement.removeEventListener('mouseup', this.onTextMouseUp);
+    context.pageElement.addEventListener('mouseup', this.onTextMouseUp);
     this.render();
   }
 
   unmount(): void {
+    this.context?.pageElement.removeEventListener('mouseup', this.onTextMouseUp);
     this.svgEl?.remove();
     this.notesContainerEl?.remove();
     this.svgEl = null;
@@ -229,9 +293,10 @@ export class SvgOverlayLayer implements LayerPlugin {
   private render(): void {
     if (!this.svgEl || !this.notesContainerEl || !this.context) return;
     const { pageNumber, pageElement } = this.context;
-    const { highlights, notes, inks, visibility, tool, searchHighlight } = this.data;
+    const { highlights, notes, inks, pageKeywords = [], visibility, tool, searchHighlight } = this.data;
 
     // Only capture pointer events on the SVG canvas when drawing ink, marquee3d, or placing notes
+    // Note: markKeyword uses native TextLayer selection so pointerEvents stays 'none'
     const interactive = tool === 'ink' || tool === 'note' || tool === 'marquee3d';
     this.svgEl.style.pointerEvents = interactive ? 'auto' : 'none';
     this.svgEl.style.cursor =
@@ -239,7 +304,9 @@ export class SvgOverlayLayer implements LayerPlugin {
         ? 'crosshair'
         : tool === 'note'
           ? 'copy'
-          : 'default';
+          : tool === 'markKeyword'
+            ? 'text'
+            : 'default';
 
     this.svgEl.innerHTML = '';
     this.notesContainerEl.innerHTML = '';
@@ -281,6 +348,42 @@ export class SvgOverlayLayer implements LayerPlugin {
 
         this.svgEl.appendChild(g);
       }
+    }
+
+    // Page-level Keywords (teal dashed underline / translucent highlight, distinct from Controlled Vocabulary)
+    for (const kw of pageKeywords) {
+      if (kw.page !== pageNumber) continue;
+      const g = document.createElementNS(SVG_NS, 'g');
+      g.style.pointerEvents = tool === 'select' || tool === 'markKeyword' ? 'auto' : 'none';
+      g.style.cursor = 'pointer';
+
+      const title = document.createElementNS(SVG_NS, 'title');
+      title.textContent = `Keyword: ${kw.term}${kw.saved ? ' (đã lưu)' : ''}`;
+      g.appendChild(title);
+
+      for (const nr of kw.rects) {
+        const [x0, y0, x1, y1] = CoordinateMapper.clampNormRect(nr);
+        const rect = document.createElementNS(SVG_NS, 'rect');
+        rect.setAttribute('x', (x0 * 1000).toFixed(2));
+        rect.setAttribute('y', (y0 * 1000).toFixed(2));
+        rect.setAttribute('width', Math.max(1, (x1 - x0) * 1000).toFixed(2));
+        rect.setAttribute('height', Math.max(1, (y1 - y0) * 1000).toFixed(2));
+        rect.setAttribute('rx', '2');
+        rect.setAttribute('fill', '#14b8a6');
+        rect.setAttribute('fill-opacity', kw.saved ? '0.20' : '0.12');
+        rect.setAttribute('stroke', '#0d9488');
+        rect.setAttribute('stroke-width', '1');
+        if (!kw.saved) {
+          rect.setAttribute('stroke-dasharray', '4 2');
+        }
+        g.appendChild(rect);
+      }
+
+      g.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.callbacks.onPageKeywordClick?.(kw, g);
+      });
+      this.svgEl.appendChild(g);
     }
 
     if (visibility.inkStrokes) {

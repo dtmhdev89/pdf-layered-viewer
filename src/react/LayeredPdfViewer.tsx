@@ -9,6 +9,7 @@ import type {
   InteractionTool,
   LayerVisibilityState,
   OcgLayerInfo,
+  PageKeywordItem,
   PdfOutlineNode,
   Popup3DRegion,
   SearchHighlightTarget,
@@ -23,6 +24,7 @@ export interface LayeredPdfViewerProps {
   highlights?: HighlightItem[];
   notes?: StickyNoteItem[];
   inks?: InkStrokeItem[];
+  pageKeywords?: PageKeywordItem[];
   popup3dRegions?: Popup3DRegion[];
   searchHighlight?: SearchHighlightTarget | null;
   visibility: LayerVisibilityState;
@@ -48,6 +50,7 @@ export const LayeredPdfViewer: React.FC<LayeredPdfViewerProps> = ({
   highlights = [],
   notes = [],
   inks = [],
+  pageKeywords = [],
   popup3dRegions = [],
   searchHighlight = null,
   visibility,
@@ -110,7 +113,7 @@ export const LayeredPdfViewer: React.FC<LayeredPdfViewerProps> = ({
   useEffect(() => {
     if (!hostRef.current) return;
     const svgLayer = new SvgOverlayLayer(
-      { highlights, notes, inks, visibility, tool, searchHighlight },
+      { highlights, notes, inks, pageKeywords, visibility, tool, searchHighlight },
       callbacks,
     );
     const popupLayer = new Popup3DLayer(popup3dRegions, visibility.popup3d, callbacks);
@@ -161,9 +164,9 @@ export const LayeredPdfViewer: React.FC<LayeredPdfViewerProps> = ({
 
   // Fast overlay updates without re-rendering PDF Canvas
   useEffect(() => {
-    svgLayerRef.current?.setData({ highlights, notes, inks, visibility, tool, searchHighlight });
+    svgLayerRef.current?.setData({ highlights, notes, inks, pageKeywords, visibility, tool, searchHighlight });
     popupLayerRef.current?.setState(popup3dRegions, visibility.popup3d);
-  }, [highlights, notes, inks, popup3dRegions, visibility, tool, searchHighlight]);
+  }, [highlights, notes, inks, pageKeywords, popup3dRegions, visibility, tool, searchHighlight]);
 
   if (error) {
     return (

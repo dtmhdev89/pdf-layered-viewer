@@ -9,6 +9,7 @@ import type {
   InteractionTool,
   LayerVisibilityState,
   OcgLayerInfo,
+  PageKeywordItem,
   PdfOutlineNode,
   Popup3DRegion,
   SearchHighlightTarget,
@@ -26,6 +27,7 @@ export interface PageOverlayPayload {
   notes: StickyNoteItem[];
   inks: InkStrokeItem[];
   figures: Popup3DRegion[];
+  pageKeywords?: PageKeywordItem[];
 }
 
 export interface ContinuousPdfViewerProps {
@@ -87,6 +89,7 @@ const ContinuousPageSlot: React.FC<PageSlotProps> = ({
   const notes = overlay?.notes ?? [];
   const inks = overlay?.inks ?? [];
   const figures = overlay?.figures ?? [];
+  const pageKeywords = overlay?.pageKeywords ?? [];
   const hiddenOcgKey = Array.from(visibility.hiddenOcgIds).sort().join(',');
 
   useEffect(() => {
@@ -106,7 +109,7 @@ const ContinuousPageSlot: React.FC<PageSlotProps> = ({
     }
 
     const svgLayer = new SvgOverlayLayer(
-      { highlights, notes, inks, visibility, tool, searchHighlight },
+      { highlights, notes, inks, pageKeywords, visibility, tool, searchHighlight },
       callbacks,
     );
     const popupLayer = new Popup3DLayer(figures, visibility.popup3d, callbacks);
@@ -136,9 +139,9 @@ const ContinuousPageSlot: React.FC<PageSlotProps> = ({
   // Fast overlay updates without re-rendering Canvas
   useEffect(() => {
     if (!isActive) return;
-    svgLayerRef.current?.setData({ highlights, notes, inks, visibility, tool, searchHighlight });
+    svgLayerRef.current?.setData({ highlights, notes, inks, pageKeywords, visibility, tool, searchHighlight });
     popupLayerRef.current?.setState(figures, visibility.popup3d);
-  }, [isActive, highlights, notes, inks, figures, visibility, tool, searchHighlight]);
+  }, [isActive, highlights, notes, inks, pageKeywords, figures, visibility, tool, searchHighlight]);
 
   return (
     <div

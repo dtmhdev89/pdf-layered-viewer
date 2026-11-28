@@ -9,11 +9,24 @@ import type {
   NormRect,
   PageKeywordItem,
   PageLayerContext,
+  ParagraphGlossItem,
+  RhetoricalFacet,
   SearchHighlightTarget,
   StickyNoteItem,
 } from '../types.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
+
+const FACET_STYLES: Record<
+  RhetoricalFacet,
+  { icon: string; label: string; accent: string; bg: string }
+> = {
+  definition: { icon: '📌', label: 'Định nghĩa', accent: '#0284c7', bg: 'rgba(224, 242, 254, 0.95)' },
+  warning: { icon: '⚠️', label: 'Lưu ý', accent: '#d97706', bg: 'rgba(254, 243, 199, 0.95)' },
+  mechanism: { icon: '💡', label: 'Giải pháp', accent: '#0d9488', bg: 'rgba(204, 251, 241, 0.95)' },
+  example: { icon: '🧪', label: 'Ví dụ', accent: '#7c3aed', bg: 'rgba(243, 232, 255, 0.95)' },
+  point: { icon: '🔹', label: 'Ý đoạn', accent: '#475569', bg: 'rgba(241, 245, 249, 0.95)' },
+};
 
 const NODE_KIND_COLORS: Record<string, string> = {
   concept: '#facc15',     // amber-400
@@ -76,6 +89,8 @@ export interface SvgOverlayCallbacks {
   onMarquee3DComplete?: (page: number, normRect: NormRect) => void;
   onMarkKeywordComplete?: (page: number, normRects: NormRect[], term: string) => void;
   onPageKeywordClick?: (keyword: PageKeywordItem, anchorEl: Element) => void;
+  onParagraphGlossHover?: (gloss: ParagraphGlossItem | null) => void;
+  onParagraphGlossClick?: (gloss: ParagraphGlossItem) => void;
 }
 
 export interface SvgOverlayData {
@@ -83,6 +98,9 @@ export interface SvgOverlayData {
   notes: StickyNoteItem[];
   inks: InkStrokeItem[];
   pageKeywords?: PageKeywordItem[];
+  paragraphGlosses?: ParagraphGlossItem[];
+  activeGlossId?: string | null;
+  showAllTopicSentences?: boolean;
   visibility: LayerVisibilityState;
   tool: InteractionTool;
   searchHighlight?: SearchHighlightTarget | null;
@@ -293,7 +311,18 @@ export class SvgOverlayLayer implements LayerPlugin {
   private render(): void {
     if (!this.svgEl || !this.notesContainerEl || !this.context) return;
     const { pageNumber, pageElement } = this.context;
-    const { highlights, notes, inks, pageKeywords = [], visibility, tool, searchHighlight } = this.data;
+    const {
+      highlights,
+      notes,
+      inks,
+      pageKeywords = [],
+      paragraphGlosses = [],
+      activeGlossId = null,
+      showAllTopicSentences = false,
+      visibility,
+      tool,
+      searchHighlight,
+    } = this.data;
 
     // Only capture pointer events on the SVG canvas when drawing ink, marquee3d, or placing notes
     // Note: markKeyword uses native TextLayer selection so pointerEvents stays 'none'
@@ -384,6 +413,92 @@ export class SvgOverlayLayer implements LayerPlugin {
         this.callbacks.onPageKeywordClick?.(kw, g);
       });
       this.svgEl.appendChild(g);
+    }
+
+    // Paragraph Comprehension Layer (ADR-27 / Section 9: Compact Icon-Only Marker + Topic Sentence Spotlight, no left border bar)
+    for (const gloss of paragraphGlosses) {
+      if (gloss.page !== pageNumber) continue;
+      const fStyle = FACET_STYLES[gloss.facet] ?? FACET_STYLES.point;
+      const isFocused = activeGlossId === gloss.id;
+
+      // 1. Topic Sentence per-line faint highlight (shown on Hover-to-Spotlight or Skim Mode toggle)
+      if ((showAllTopicSentences || isFocused) && gloss.topicSentenceRects?.length) {
+        for (const sr of gloss.topicSentenceRects) {
+          const [sx0, sy0, sx1, sy1] = CoordinateMapper.clampNormRect(sr);
+          const sRect = document.createElementNS(SVG_NS, 'rect');
+          sRect.setAttribute('x', (sx0 * 1000).toFixed(2));
+          sRect.setAttribute('y', (sy0 * 1000).toFixed(2));
+          sRect.setAttribute('width', Math.max(2, (sx1 - sx0) * 1000).toFixed(2));
+          sRect.setAttribute('height', Math.max(2, (sy1 - sy0) * 1000).toFixed(2));
+          sRect.setAttribute('rx', '2');
+          sRect.setAttribute('fill', fStyle.accent);
+          sRect.setAttribute('fill-opacity', isFocused ? '0.19' : '0.10');
+          this.svgEl.appendChild(sRect);
+        }
+      }
+
+      // 2. Subtle underline under the paragraph's primary Rheme phrase
+      if (gloss.rhemeRects?.length) {
+        for (const rr of gloss.rhemeRects) {
+          const [rx0, , rx1, ry1] = CoordinateMapper.clampNormRect(rr);
+          const uLine = document.createElementNS(SVG_NS, 'line');
+          uLine.setAttribute('x1', (rx0 * 1000).toFixed(2));
+          uLine.setAttribute('y1', (ry1 * 1000).toFixed(2));
+          uLine.setAttribute('x2', (rx1 * 1000).toFixed(2));
+          uLine.setAttribute('y2', (ry1 * 1000).toFixed(2));
+          uLine.setAttribute('stroke', fStyle.accent);
+          uLine.setAttribute('stroke-width', isFocused ? '2.2' : '1.4');
+          uLine.setAttribute('stroke-opacity', isFocused ? '0.95' : '0.65');
+          this.svgEl.appendChild(uLine);
+        }
+      }
+
+      // 3. Compact Icon-Only Marker on the right margin (click opens & highlights in Right Menu)
+      const iconBtn = document.createElement('button');
+      iconBtn.type = 'button';
+      const tipParts = [`[${fStyle.label}] ${gloss.rheme}`];
+      if (gloss.secondaryTerms?.length) tipParts.push(`+ ${gloss.secondaryTerms.join(', ')}`);
+      if (gloss.topicSentence) tipParts.push(`Câu chủ đề: "${gloss.topicSentence}"`);
+      iconBtn.title = tipParts.join('\n');
+      iconBtn.textContent = fStyle.icon;
+      Object.assign(iconBtn.style, {
+        position: 'absolute',
+        right: '6px',
+        top: `${(CoordinateMapper.clamp01(gloss.anchorY) * 100).toFixed(3)}%`,
+        width: '24px',
+        height: '24px',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        pointerEvents: 'auto',
+        cursor: 'pointer',
+        background: fStyle.bg,
+        color: '#0f172a',
+        border: `1.5px solid ${fStyle.accent}`,
+        borderRadius: '999px',
+        padding: '0',
+        fontSize: '12px',
+        lineHeight: '1',
+        boxShadow: isFocused
+          ? `0 0 0 3px ${fStyle.accent}44, 0 3px 10px rgba(15, 23, 42, 0.24)`
+          : '0 1px 4px rgba(15, 23, 42, 0.14)',
+        transform: isFocused ? 'scale(1.16)' : 'scale(1)',
+        zIndex: isFocused ? '8' : '6',
+        transition: 'transform 0.12s ease, box-shadow 0.12s ease',
+      });
+
+      iconBtn.addEventListener('mouseenter', () => {
+        this.callbacks.onParagraphGlossHover?.(gloss);
+      });
+      iconBtn.addEventListener('mouseleave', () => {
+        this.callbacks.onParagraphGlossHover?.(null);
+      });
+      iconBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.callbacks.onParagraphGlossClick?.(gloss);
+      });
+
+      this.notesContainerEl.appendChild(iconBtn);
     }
 
     if (visibility.inkStrokes) {

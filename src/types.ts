@@ -44,6 +44,24 @@ export interface PageKeywordItem {
   saved?: boolean;
 }
 
+export type RhetoricalFacet = 'definition' | 'warning' | 'mechanism' | 'example' | 'point';
+
+export interface ParagraphGlossItem {
+  id: string;
+  page: number; // 1-indexed
+  blockId: string;
+  facet: RhetoricalFacet;
+  rheme: string;
+  secondaryTerms?: string[];
+  anchorY: number; // [0..1] normalized top coordinate
+  blockRect: NormRect;
+  rhemeRects?: NormRect[];
+  topicSentence?: string | null;
+  topicSentenceRects?: NormRect[];
+  userExplanation?: string | null;
+  saved?: boolean;
+}
+
 export interface InkStrokeItem {
   id: string;
   page: number; // 1-indexed

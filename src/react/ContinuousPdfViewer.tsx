@@ -10,6 +10,7 @@ import type {
   LayerVisibilityState,
   OcgLayerInfo,
   PageKeywordItem,
+  ParagraphGlossItem,
   PdfOutlineNode,
   Popup3DRegion,
   SearchHighlightTarget,
@@ -28,6 +29,7 @@ export interface PageOverlayPayload {
   inks: InkStrokeItem[];
   figures: Popup3DRegion[];
   pageKeywords?: PageKeywordItem[];
+  paragraphGlosses?: ParagraphGlossItem[];
 }
 
 export interface ContinuousPdfViewerProps {
@@ -40,6 +42,8 @@ export interface ContinuousPdfViewerProps {
   scrollToPageRequest?: { page: number; nonce: number } | null;
   onVisiblePageChange?: (pageNumber: number) => void;
   searchHighlight?: SearchHighlightTarget | null;
+  activeGlossId?: string | null;
+  showAllTopicSentences?: boolean;
   visibility: LayerVisibilityState;
   tool?: InteractionTool;
   callbacks?: SvgOverlayCallbacks & Popup3DCallbacks;
@@ -60,6 +64,8 @@ interface PageSlotProps {
   isActive: boolean;
   overlay?: PageOverlayPayload;
   searchHighlight?: SearchHighlightTarget | null;
+  activeGlossId?: string | null;
+  showAllTopicSentences?: boolean;
   visibility: LayerVisibilityState;
   tool: InteractionTool;
   callbacks: SvgOverlayCallbacks & Popup3DCallbacks;
@@ -75,6 +81,8 @@ const ContinuousPageSlot: React.FC<PageSlotProps> = ({
   isActive,
   overlay,
   searchHighlight,
+  activeGlossId = null,
+  showAllTopicSentences = false,
   visibility,
   tool,
   callbacks,
@@ -90,6 +98,7 @@ const ContinuousPageSlot: React.FC<PageSlotProps> = ({
   const inks = overlay?.inks ?? [];
   const figures = overlay?.figures ?? [];
   const pageKeywords = overlay?.pageKeywords ?? [];
+  const paragraphGlosses = overlay?.paragraphGlosses ?? [];
   const hiddenOcgKey = Array.from(visibility.hiddenOcgIds).sort().join(',');
 
   useEffect(() => {
@@ -109,7 +118,18 @@ const ContinuousPageSlot: React.FC<PageSlotProps> = ({
     }
 
     const svgLayer = new SvgOverlayLayer(
-      { highlights, notes, inks, pageKeywords, visibility, tool, searchHighlight },
+      {
+        highlights,
+        notes,
+        inks,
+        pageKeywords,
+        paragraphGlosses,
+        activeGlossId,
+        showAllTopicSentences,
+        visibility,
+        tool,
+        searchHighlight,
+      },
       callbacks,
     );
     const popupLayer = new Popup3DLayer(figures, visibility.popup3d, callbacks);
@@ -139,9 +159,33 @@ const ContinuousPageSlot: React.FC<PageSlotProps> = ({
   // Fast overlay updates without re-rendering Canvas
   useEffect(() => {
     if (!isActive) return;
-    svgLayerRef.current?.setData({ highlights, notes, inks, pageKeywords, visibility, tool, searchHighlight });
+    svgLayerRef.current?.setData({
+      highlights,
+      notes,
+      inks,
+      pageKeywords,
+      paragraphGlosses,
+      activeGlossId,
+      showAllTopicSentences,
+      visibility,
+      tool,
+      searchHighlight,
+    });
     popupLayerRef.current?.setState(figures, visibility.popup3d);
-  }, [isActive, highlights, notes, inks, pageKeywords, figures, visibility, tool, searchHighlight]);
+  }, [
+    isActive,
+    highlights,
+    notes,
+    inks,
+    pageKeywords,
+    paragraphGlosses,
+    activeGlossId,
+    showAllTopicSentences,
+    figures,
+    visibility,
+    tool,
+    searchHighlight,
+  ]);
 
   return (
     <div
@@ -189,6 +233,8 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
   scrollToPageRequest,
   onVisiblePageChange,
   searchHighlight = null,
+  activeGlossId = null,
+  showAllTopicSentences = false,
   visibility,
   tool = 'select',
   callbacks = {},
@@ -346,6 +392,8 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
             isActive={activePages.has(p)}
             overlay={overlaysByPage[p]}
             searchHighlight={searchHighlight}
+            activeGlossId={activeGlossId}
+            showAllTopicSentences={showAllTopicSentences}
             visibility={visibility}
             tool={tool}
             callbacks={callbacks}

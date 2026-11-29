@@ -180,6 +180,11 @@ export const LayeredPdfViewer: React.FC<LayeredPdfViewerProps> = ({
     return () => window.clearTimeout(timer);
   }, [docReady, pageNumber, scale, hiddenOcgKey]);
 
+  // Keep imperative plugin callbacks fresh (avoid stale closures after initial mount)
+  useEffect(() => {
+    svgLayerRef.current?.setCallbacks(callbacks);
+  }, [callbacks]);
+
   // Fast overlay updates without re-rendering PDF Canvas
   useEffect(() => {
     svgLayerRef.current?.setData({

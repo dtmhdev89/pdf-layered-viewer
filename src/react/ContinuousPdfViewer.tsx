@@ -156,6 +156,11 @@ const ContinuousPageSlot: React.FC<PageSlotProps> = ({
     };
   }, [isActive, doc, pageNumber, scale, hiddenOcgKey]);
 
+  // Keep imperative plugin callbacks fresh across page/state updates
+  useEffect(() => {
+    svgLayerRef.current?.setCallbacks(callbacks);
+  }, [callbacks, isActive]);
+
   // Fast overlay updates without re-rendering Canvas
   useEffect(() => {
     if (!isActive) return;

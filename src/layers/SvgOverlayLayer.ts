@@ -19,13 +19,43 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 
 const FACET_STYLES: Record<
   RhetoricalFacet,
-  { icon: string; label: string; accent: string; bg: string }
+  { icon: string; label: string; description: string; accent: string; bg: string }
 > = {
-  definition: { icon: '📌', label: 'Định nghĩa', accent: '#0284c7', bg: 'rgba(224, 242, 254, 0.95)' },
-  warning: { icon: '⚠️', label: 'Lưu ý', accent: '#d97706', bg: 'rgba(254, 243, 199, 0.95)' },
-  mechanism: { icon: '💡', label: 'Giải pháp', accent: '#0d9488', bg: 'rgba(204, 251, 241, 0.95)' },
-  example: { icon: '🧪', label: 'Ví dụ', accent: '#7c3aed', bg: 'rgba(243, 232, 255, 0.95)' },
-  point: { icon: '🔹', label: 'Ý đoạn', accent: '#475569', bg: 'rgba(241, 245, 249, 0.95)' },
+  definition: {
+    icon: '📌',
+    label: 'Định nghĩa',
+    description: 'Giải thích trực tiếp khái niệm/thuật ngữ là gì',
+    accent: '#0284c7',
+    bg: 'rgba(224, 242, 254, 0.95)',
+  },
+  warning: {
+    icon: '⚠️',
+    label: 'Cảnh báo',
+    description: 'Nêu rủi ro, sai lầm thường gặp, bẫy kỹ thuật hoặc hạn chế cần tránh',
+    accent: '#d97706',
+    bg: 'rgba(254, 243, 199, 0.95)',
+  },
+  mechanism: {
+    icon: '💡',
+    label: 'Cơ chế / Giải pháp',
+    description: 'Giải thích cách hoạt động, nguyên lý, giải pháp hoặc khuyến nghị hành động',
+    accent: '#0d9488',
+    bg: 'rgba(204, 251, 241, 0.95)',
+  },
+  example: {
+    icon: '🧪',
+    label: 'Ví dụ',
+    description: 'Minh họa cụ thể, tình huống giả định, đoạn code mẫu hoặc số liệu dẫn chứng',
+    accent: '#7c3aed',
+    bg: 'rgba(243, 232, 255, 0.95)',
+  },
+  point: {
+    icon: '🔹',
+    label: 'Ý chung',
+    description: 'Thông tin nền, mô tả bối cảnh hoặc câu chuyển ý thông thường',
+    accent: '#475569',
+    bg: 'rgba(241, 245, 249, 0.95)',
+  },
 };
 
 const NODE_KIND_COLORS: Record<string, string> = {
@@ -140,6 +170,10 @@ export class SvgOverlayLayer implements LayerPlugin {
     this.render();
   }
 
+  setCallbacks(callbacks: SvgOverlayCallbacks): void {
+    this.callbacks = callbacks;
+  }
+
   mount(context: PageLayerContext): void {
     this.context = context;
 
@@ -163,7 +197,7 @@ export class SvgOverlayLayer implements LayerPlugin {
       inset: '0',
       width: '100%',
       height: '100%',
-      zIndex: '4',
+      zIndex: '8',
       pointerEvents: 'none',
     });
 
@@ -456,7 +490,10 @@ export class SvgOverlayLayer implements LayerPlugin {
       // 3. Compact Icon-Only Marker on the right margin (click opens & highlights in Right Menu)
       const iconBtn = document.createElement('button');
       iconBtn.type = 'button';
-      const tipParts = [`[${fStyle.label}] ${gloss.rheme}`];
+      const tipParts = [
+        `${fStyle.icon} ${fStyle.label} (${fStyle.description})`,
+        `Ý đoạn: ${gloss.rheme}`,
+      ];
       if (gloss.secondaryTerms?.length) tipParts.push(`+ ${gloss.secondaryTerms.join(', ')}`);
       if (gloss.topicSentence) tipParts.push(`Câu chủ đề: "${gloss.topicSentence}"`);
       iconBtn.title = tipParts.join('\n');
@@ -488,14 +525,23 @@ export class SvgOverlayLayer implements LayerPlugin {
       });
 
       iconBtn.addEventListener('mouseenter', () => {
-        this.callbacks.onParagraphGlossHover?.(gloss);
+        if (this.data.activeGlossId !== gloss.id) {
+          this.callbacks.onParagraphGlossHover?.(gloss);
+        }
       });
       iconBtn.addEventListener('mouseleave', () => {
-        this.callbacks.onParagraphGlossHover?.(null);
+        if (this.data.activeGlossId === gloss.id) {
+          this.callbacks.onParagraphGlossHover?.(null);
+        }
+      });
+      iconBtn.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        this.callbacks.onParagraphGlossClick?.(gloss);
       });
       iconBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        this.callbacks.onParagraphGlossClick?.(gloss);
       });
 
       this.notesContainerEl.appendChild(iconBtn);

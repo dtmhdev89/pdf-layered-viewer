@@ -1,5 +1,6 @@
 import { CoordinateMapper } from '../coordinates.js';
 import type {
+  HighlightDensityMode,
   HighlightItem,
   InkStrokeItem,
   InteractionTool,
@@ -59,12 +60,33 @@ const FACET_STYLES: Record<
 };
 
 const NODE_KIND_COLORS: Record<string, string> = {
-  concept: '#facc15',     // amber-400
-  mechanism: '#38bdf8',   // sky-400
-  claim: '#c084fc',       // purple-400
-  case_study: '#4ade80',  // green-400
-  agent: '#fb923c',       // orange-400
+  concept: '#d97706',     // warm amber-600 (calm underline & soft pastel)
+  mechanism: '#0284c7',   // sky-600
+  claim: '#9333ea',       // purple-600
+  case_study: '#16a34a',  // green-600
+  agent: '#ea580c',       // orange-600
 };
+
+function rectOverlapRatio(a: NormRect, b: NormRect): number {
+  const x0 = Math.max(a[0], b[0]);
+  const y0 = Math.max(a[1], b[1]);
+  const x1 = Math.min(a[2], b[2]);
+  const y1 = Math.min(a[3], b[3]);
+  if (x1 <= x0 || y1 <= y0) return 0;
+  const inter = (x1 - x0) * (y1 - y0);
+  const areaA = Math.max(1e-7, (a[2] - a[0]) * (a[3] - a[1]));
+  const areaB = Math.max(1e-7, (b[2] - b[0]) * (b[3] - b[1]));
+  return inter / Math.min(areaA, areaB);
+}
+
+function rectsOverlapList(candidateRects: NormRect[], existingRects: NormRect[]): boolean {
+  for (const cr of candidateRects) {
+    for (const er of existingRects) {
+      if (rectOverlapRatio(cr, er) >= 0.65) return true;
+    }
+  }
+  return false;
+}
 
 export function extractSelectionNormRects(
   selection: Selection | null,
@@ -130,6 +152,9 @@ export interface SvgOverlayData {
   pageKeywords?: PageKeywordItem[];
   paragraphGlosses?: ParagraphGlossItem[];
   activeGlossId?: string | null;
+  activeKeywordId?: string | null;
+  activeConceptId?: string | null;
+  highlightDensity?: HighlightDensityMode;
   showAllTopicSentences?: boolean;
   visibility: LayerVisibilityState;
   tool: InteractionTool;
@@ -352,6 +377,9 @@ export class SvgOverlayLayer implements LayerPlugin {
       pageKeywords = [],
       paragraphGlosses = [],
       activeGlossId = null,
+      activeKeywordId = null,
+      activeConceptId = null,
+      highlightDensity = 'minimal',
       showAllTopicSentences = false,
       visibility,
       tool,
@@ -374,55 +402,134 @@ export class SvgOverlayLayer implements LayerPlugin {
     this.svgEl.innerHTML = '';
     this.notesContainerEl.innerHTML = '';
 
+    const renderedHighlightRects: NormRect[] = [];
+    const seenConceptsOnPage = new Set<string>();
+
     if (visibility.semanticHighlights) {
       for (const hl of highlights) {
         if (hl.page !== pageNumber) continue;
-        const fill = hl.color ?? NODE_KIND_COLORS[hl.nodeKind ?? 'concept'] ?? '#facc15';
+        const isSpotlit = activeConceptId !== null && hl.conceptId === activeConceptId;
+
+        if (highlightDensity === 'clean' && !isSpotlit) continue;
+        if (highlightDensity === 'minimal' && !isSpotlit && seenConceptsOnPage.has(hl.conceptId)) {
+          continue;
+        }
+        seenConceptsOnPage.add(hl.conceptId);
+
+        const accent = hl.color ?? NODE_KIND_COLORS[hl.nodeKind ?? 'concept'] ?? '#d97706';
         const isProposed = hl.status === 'proposed';
+        const isFocus = hl.familiarity === 'focus';
 
         const g = document.createElementNS(SVG_NS, 'g');
-        g.style.pointerEvents = tool === 'select' ? 'auto' : 'none';
-        g.style.cursor = 'pointer';
+        g.style.pointerEvents = 'none';
+
+        const bgRects: SVGRectElement[] = [];
+        const baseFillOpacity = isSpotlit
+          ? 0.24
+          : highlightDensity === 'minimal'
+            ? isFocus
+              ? 0.14
+              : 0
+            : isProposed
+              ? 0.13
+              : 0.2;
+
+        const canInteractHl = tool === 'select' || tool === 'markKeyword';
 
         for (const nr of hl.rects) {
-          const [x0, y0, x1, y1] = CoordinateMapper.clampNormRect(nr);
+          const clamped = CoordinateMapper.clampNormRect(nr);
+          renderedHighlightRects.push(clamped);
+          const [x0, y0, x1, y1] = clamped;
+
           const rect = document.createElementNS(SVG_NS, 'rect');
           rect.setAttribute('x', (x0 * 1000).toFixed(2));
           rect.setAttribute('y', (y0 * 1000).toFixed(2));
           rect.setAttribute('width', Math.max(1, (x1 - x0) * 1000).toFixed(2));
           rect.setAttribute('height', Math.max(1, (y1 - y0) * 1000).toFixed(2));
           rect.setAttribute('rx', '2');
-          rect.setAttribute('fill', fill);
-          rect.setAttribute('fill-opacity', isProposed ? '0.22' : '0.36');
-          if (isProposed) {
-            rect.setAttribute('stroke', fill);
-            rect.setAttribute('stroke-width', '1');
-            rect.setAttribute('stroke-dasharray', '3 2');
-          }
+          rect.setAttribute('fill', accent);
+          rect.setAttribute('fill-opacity', String(baseFillOpacity));
+          rect.style.pointerEvents = 'none';
           g.appendChild(rect);
-        }
+          bgRects.push(rect);
 
-        g.addEventListener('click', (e) => {
-          e.stopPropagation();
-          this.callbacks.onHighlightClick?.(hl, g);
-        });
-        g.addEventListener('mouseenter', () => this.callbacks.onHighlightHover?.(hl, g));
-        g.addEventListener('mouseleave', () => this.callbacks.onHighlightHover?.(null, null));
+          const uy = Math.min(999, y1 * 1000 + 1.5).toFixed(2);
+          // Minimal Underline cue placed cleanly below descenders (y1 + 1.5 in 1000-space)
+          if (highlightDensity !== 'full' || isProposed || isSpotlit) {
+            const line = document.createElementNS(SVG_NS, 'line');
+            line.setAttribute('x1', (x0 * 1000).toFixed(2));
+            line.setAttribute('x2', (x1 * 1000).toFixed(2));
+            line.setAttribute('y1', uy);
+            line.setAttribute('y2', uy);
+            line.setAttribute('stroke', accent);
+            line.setAttribute('stroke-width', isSpotlit || isFocus ? '1.8' : '1.3');
+            line.setAttribute('stroke-opacity', isSpotlit ? '0.95' : isFocus ? '0.72' : '0.45');
+            if (isProposed && !isFocus && !isSpotlit) {
+              line.setAttribute('stroke-dasharray', '3 2');
+            }
+            line.style.pointerEvents = 'none';
+            g.appendChild(line);
+          }
+
+          // Transparent hit-target along underline only so text selection across highlights works
+          const hitLine = document.createElementNS(SVG_NS, 'line');
+          hitLine.setAttribute('x1', (x0 * 1000).toFixed(2));
+          hitLine.setAttribute('x2', (x1 * 1000).toFixed(2));
+          hitLine.setAttribute('y1', uy);
+          hitLine.setAttribute('y2', uy);
+          hitLine.setAttribute('stroke', 'transparent');
+          hitLine.setAttribute('stroke-width', '7');
+          hitLine.style.pointerEvents = canInteractHl ? 'stroke' : 'none';
+          hitLine.style.cursor = 'pointer';
+          hitLine.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.callbacks.onHighlightClick?.(hl, g);
+          });
+          hitLine.addEventListener('mouseenter', () => {
+            for (const r of bgRects) r.setAttribute('fill-opacity', '0.22');
+            this.callbacks.onHighlightHover?.(hl, g);
+          });
+          hitLine.addEventListener('mouseleave', () => {
+            for (const r of bgRects) r.setAttribute('fill-opacity', String(baseFillOpacity));
+            this.callbacks.onHighlightHover?.(null, null);
+          });
+          g.appendChild(hitLine);
+        }
 
         this.svgEl.appendChild(g);
       }
     }
 
-    // Page-level Keywords (teal dashed underline / translucent highlight, distinct from Controlled Vocabulary)
+    // Page-level Keywords: Minimal Underline + First-Occurrence + De-overlapping + Hover-to-Spotlight
+    const seenKeywordTerms = new Set<string>();
     for (const kw of pageKeywords) {
       if (kw.page !== pageNumber) continue;
+      const normTerm = kw.term.trim().toLowerCase();
+      const isSpotlit = activeKeywordId !== null && kw.id === activeKeywordId;
+
+      if (highlightDensity === 'clean' && !isSpotlit) continue;
+      if (highlightDensity === 'minimal' && !isSpotlit) {
+        if (seenKeywordTerms.has(normTerm)) continue;
+        if (rectsOverlapList(kw.rects, renderedHighlightRects)) continue;
+      }
+      seenKeywordTerms.add(normTerm);
+
       const g = document.createElementNS(SVG_NS, 'g');
-      g.style.pointerEvents = tool === 'select' || tool === 'markKeyword' ? 'auto' : 'none';
-      g.style.cursor = 'pointer';
+      g.style.pointerEvents = 'none';
 
       const title = document.createElementNS(SVG_NS, 'title');
       title.textContent = `Keyword: ${kw.term}${kw.saved ? ' (đã lưu)' : ''}`;
       g.appendChild(title);
+
+      const kwBgRects: SVGRectElement[] = [];
+      const kwBaseFill = isSpotlit
+        ? 0.22
+        : highlightDensity === 'full'
+          ? kw.saved
+            ? 0.14
+            : 0.08
+          : 0;
+      const canInteractKw = tool === 'select' || tool === 'markKeyword';
 
       for (const nr of kw.rects) {
         const [x0, y0, x1, y1] = CoordinateMapper.clampNormRect(nr);
@@ -433,19 +540,49 @@ export class SvgOverlayLayer implements LayerPlugin {
         rect.setAttribute('height', Math.max(1, (y1 - y0) * 1000).toFixed(2));
         rect.setAttribute('rx', '2');
         rect.setAttribute('fill', '#14b8a6');
-        rect.setAttribute('fill-opacity', kw.saved ? '0.20' : '0.12');
-        rect.setAttribute('stroke', '#0d9488');
-        rect.setAttribute('stroke-width', '1');
-        if (!kw.saved) {
-          rect.setAttribute('stroke-dasharray', '4 2');
-        }
+        rect.setAttribute('fill-opacity', String(kwBaseFill));
+        rect.style.pointerEvents = 'none';
         g.appendChild(rect);
+        kwBgRects.push(rect);
+
+        const line = document.createElementNS(SVG_NS, 'line');
+        const uy = Math.min(999, y1 * 1000 + 1.5).toFixed(2);
+        line.setAttribute('x1', (x0 * 1000).toFixed(2));
+        line.setAttribute('x2', (x1 * 1000).toFixed(2));
+        line.setAttribute('y1', uy);
+        line.setAttribute('y2', uy);
+        line.setAttribute('stroke', '#0d9488');
+        line.setAttribute('stroke-width', isSpotlit ? '2.0' : kw.saved ? '1.5' : '1.2');
+        line.setAttribute('stroke-opacity', isSpotlit ? '0.95' : kw.saved ? '0.58' : '0.40');
+        if (!kw.saved && !isSpotlit) {
+          line.setAttribute('stroke-dasharray', '2.5 2');
+        }
+        line.style.pointerEvents = 'none';
+        g.appendChild(line);
+
+        // Transparent hit-target on the underline only so dragging across keyword text selects cleanly
+        const hitLine = document.createElementNS(SVG_NS, 'line');
+        hitLine.setAttribute('x1', (x0 * 1000).toFixed(2));
+        hitLine.setAttribute('x2', (x1 * 1000).toFixed(2));
+        hitLine.setAttribute('y1', uy);
+        hitLine.setAttribute('y2', uy);
+        hitLine.setAttribute('stroke', 'transparent');
+        hitLine.setAttribute('stroke-width', '7');
+        hitLine.style.pointerEvents = canInteractKw ? 'stroke' : 'none';
+        hitLine.style.cursor = 'pointer';
+        hitLine.addEventListener('mouseenter', () => {
+          for (const r of kwBgRects) r.setAttribute('fill-opacity', '0.18');
+        });
+        hitLine.addEventListener('mouseleave', () => {
+          for (const r of kwBgRects) r.setAttribute('fill-opacity', String(kwBaseFill));
+        });
+        hitLine.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.callbacks.onPageKeywordClick?.(kw, g);
+        });
+        g.appendChild(hitLine);
       }
 
-      g.addEventListener('click', (e) => {
-        e.stopPropagation();
-        this.callbacks.onPageKeywordClick?.(kw, g);
-      });
       this.svgEl.appendChild(g);
     }
 

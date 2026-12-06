@@ -13,6 +13,8 @@ export type NodeKind = 'concept' | 'mechanism' | 'claim' | 'case_study' | 'agent
 
 export type OccurrenceRole = 'defining' | 'example' | 'elaborating' | 'passing';
 
+export type HighlightDensityMode = 'minimal' | 'clean' | 'full';
+
 export interface HighlightItem {
   id: string;
   page: number; // 1-indexed
@@ -22,6 +24,7 @@ export interface HighlightItem {
   nodeKind?: NodeKind;
   role?: OccurrenceRole;
   status?: 'proposed' | 'verified';
+  familiarity?: 'unknown' | 'focus' | 'known';
   color?: string;
 }
 

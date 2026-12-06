@@ -4,6 +4,7 @@ import { LayeredPdfPageView } from '../core/LayeredPdfPageView.js';
 import { Popup3DLayer, type Popup3DCallbacks } from '../layers/Popup3DLayer.js';
 import { SvgOverlayLayer, type SvgOverlayCallbacks } from '../layers/SvgOverlayLayer.js';
 import type {
+  HighlightDensityMode,
   HighlightItem,
   InkStrokeItem,
   InteractionTool,
@@ -43,6 +44,9 @@ export interface ContinuousPdfViewerProps {
   onVisiblePageChange?: (pageNumber: number) => void;
   searchHighlight?: SearchHighlightTarget | null;
   activeGlossId?: string | null;
+  activeKeywordId?: string | null;
+  activeConceptId?: string | null;
+  highlightDensity?: HighlightDensityMode;
   showAllTopicSentences?: boolean;
   visibility: LayerVisibilityState;
   tool?: InteractionTool;
@@ -65,6 +69,9 @@ interface PageSlotProps {
   overlay?: PageOverlayPayload;
   searchHighlight?: SearchHighlightTarget | null;
   activeGlossId?: string | null;
+  activeKeywordId?: string | null;
+  activeConceptId?: string | null;
+  highlightDensity?: HighlightDensityMode;
   showAllTopicSentences?: boolean;
   visibility: LayerVisibilityState;
   tool: InteractionTool;
@@ -82,6 +89,9 @@ const ContinuousPageSlot: React.FC<PageSlotProps> = ({
   overlay,
   searchHighlight,
   activeGlossId = null,
+  activeKeywordId = null,
+  activeConceptId = null,
+  highlightDensity = 'minimal',
   showAllTopicSentences = false,
   visibility,
   tool,
@@ -125,6 +135,9 @@ const ContinuousPageSlot: React.FC<PageSlotProps> = ({
         pageKeywords,
         paragraphGlosses,
         activeGlossId,
+        activeKeywordId,
+        activeConceptId,
+        highlightDensity,
         showAllTopicSentences,
         visibility,
         tool,
@@ -171,6 +184,9 @@ const ContinuousPageSlot: React.FC<PageSlotProps> = ({
       pageKeywords,
       paragraphGlosses,
       activeGlossId,
+      activeKeywordId,
+      activeConceptId,
+      highlightDensity,
       showAllTopicSentences,
       visibility,
       tool,
@@ -185,6 +201,9 @@ const ContinuousPageSlot: React.FC<PageSlotProps> = ({
     pageKeywords,
     paragraphGlosses,
     activeGlossId,
+    activeKeywordId,
+    activeConceptId,
+    highlightDensity,
     showAllTopicSentences,
     figures,
     visibility,
@@ -239,6 +258,9 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
   onVisiblePageChange,
   searchHighlight = null,
   activeGlossId = null,
+  activeKeywordId = null,
+  activeConceptId = null,
+  highlightDensity = 'minimal',
   showAllTopicSentences = false,
   visibility,
   tool = 'select',
@@ -398,6 +420,9 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
             overlay={overlaysByPage[p]}
             searchHighlight={searchHighlight}
             activeGlossId={activeGlossId}
+            activeKeywordId={activeKeywordId}
+            activeConceptId={activeConceptId}
+            highlightDensity={highlightDensity}
             showAllTopicSentences={showAllTopicSentences}
             visibility={visibility}
             tool={tool}

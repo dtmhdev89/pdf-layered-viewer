@@ -4,6 +4,7 @@ import { LayeredPdfPageView } from '../core/LayeredPdfPageView.js';
 import { Popup3DLayer, type Popup3DCallbacks } from '../layers/Popup3DLayer.js';
 import { SvgOverlayLayer, type SvgOverlayCallbacks } from '../layers/SvgOverlayLayer.js';
 import type {
+  HighlightDensityMode,
   HighlightItem,
   InkStrokeItem,
   InteractionTool,
@@ -28,6 +29,9 @@ export interface LayeredPdfViewerProps {
   pageKeywords?: PageKeywordItem[];
   paragraphGlosses?: ParagraphGlossItem[];
   activeGlossId?: string | null;
+  activeKeywordId?: string | null;
+  activeConceptId?: string | null;
+  highlightDensity?: HighlightDensityMode;
   showAllTopicSentences?: boolean;
   popup3dRegions?: Popup3DRegion[];
   searchHighlight?: SearchHighlightTarget | null;
@@ -57,6 +61,9 @@ export const LayeredPdfViewer: React.FC<LayeredPdfViewerProps> = ({
   pageKeywords = [],
   paragraphGlosses = [],
   activeGlossId = null,
+  activeKeywordId = null,
+  activeConceptId = null,
+  highlightDensity = 'minimal',
   showAllTopicSentences = false,
   popup3dRegions = [],
   searchHighlight = null,
@@ -127,6 +134,9 @@ export const LayeredPdfViewer: React.FC<LayeredPdfViewerProps> = ({
         pageKeywords,
         paragraphGlosses,
         activeGlossId,
+        activeKeywordId,
+        activeConceptId,
+        highlightDensity,
         showAllTopicSentences,
         visibility,
         tool,
@@ -194,6 +204,9 @@ export const LayeredPdfViewer: React.FC<LayeredPdfViewerProps> = ({
       pageKeywords,
       paragraphGlosses,
       activeGlossId,
+      activeKeywordId,
+      activeConceptId,
+      highlightDensity,
       showAllTopicSentences,
       visibility,
       tool,
@@ -207,6 +220,9 @@ export const LayeredPdfViewer: React.FC<LayeredPdfViewerProps> = ({
     pageKeywords,
     paragraphGlosses,
     activeGlossId,
+    activeKeywordId,
+    activeConceptId,
+    highlightDensity,
     showAllTopicSentences,
     popup3dRegions,
     visibility,

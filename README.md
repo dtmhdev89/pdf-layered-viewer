@@ -1,6 +1,14 @@
 # @hieudev89/pdf-layered-viewer
 
+[![npm version](https://img.shields.io/npm/v/@hieudev89/pdf-layered-viewer)](https://www.npmjs.com/package/@hieudev89/pdf-layered-viewer)
+[![CI](https://github.com/dtmhdev89/pdf-layered-viewer/actions/workflows/ci.yml/badge.svg)](https://github.com/dtmhdev89/pdf-layered-viewer/actions/workflows/ci.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](./LICENSE)
+
 Framework-agnostic and React-ready layered PDF viewer built directly on `pdfjs-dist`, featuring zero-drift `[0..1]` normalized SVG overlays, Optional Content Groups (OCG) toggling, isolated 2.5D figure pop-ups, and non-destructive `pdf-lib` annotation export.
+
+## Architecture Overview
+
+![@hieudev89/pdf-layered-viewer multi-layer architecture](https://raw.githubusercontent.com/dtmhdev89/pdf-layered-viewer/develop/docs/architecture.svg)
 
 ## Features
 
@@ -234,7 +242,7 @@ npm test
 npm run build
 ```
 
-Tests live alongside source files (e.g. `src/coordinates.test.ts`).
+Tests live alongside source files (`src/**/*.test.ts`). See [CHANGELOG.md](./CHANGELOG.md) for release notes.
 
 ## License
 

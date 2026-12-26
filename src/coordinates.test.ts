@@ -1,9 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import { CoordinateMapper } from './coordinates.js';
-import { AnnotationExporter } from './export/AnnotationExporter.js';
-import { PDFDocument } from 'pdf-lib';
 
 describe('CoordinateMapper (Zero-Drift [0..1] System)', () => {
+  it('clamps out-of-range and NaN scalar values into [0..1]', () => {
+    expect(CoordinateMapper.clamp01(Number.NaN)).toBe(0);
+    expect(CoordinateMapper.clamp01(-0.25)).toBe(0);
+    expect(CoordinateMapper.clamp01(0)).toBe(0);
+    expect(CoordinateMapper.clamp01(0.42)).toBe(0.42);
+    expect(CoordinateMapper.clamp01(1)).toBe(1);
+    expect(CoordinateMapper.clamp01(1.8)).toBe(1);
+  });
+
+  it('normalizes inverted and out-of-bounds rectangles cleanly', () => {
+    expect(CoordinateMapper.clampNormRect([0.9, 1.4, -0.2, 0.25])).toEqual([
+      0, 0.25, 0.9, 1,
+    ]);
+  });
+
   it('converts Top-Left PDF points with non-zero CropBox to normalized [0..1]', () => {
     const norm = CoordinateMapper.topLeftPointsToNorm(
       [110, 120, 310, 220],
@@ -13,6 +26,25 @@ describe('CoordinateMapper (Zero-Drift [0..1] System)', () => {
     expect(norm[1]).toBeCloseTo(0.125, 4);
     expect(norm[2]).toBeCloseTo(0.6, 4);
     expect(norm[3]).toBeCloseTo(0.25, 4);
+  });
+
+  it('guards against zero CropBox dimensions without producing Infinity/NaN', () => {
+    const norm = CoordinateMapper.topLeftPointsToNorm(
+      [0.2, 0.3, 0.8, 0.9],
+      { x0: 0, y0: 0, width: 0, height: 0 },
+    );
+    expect(norm).toEqual([0.2, 0.3, 0.8, 0.9]);
+  });
+
+  it('converts Bottom-Left PDF user space with non-zero CropBox offset', () => {
+    const norm = CoordinateMapper.pdfUserSpaceToNorm(
+      [120, 140, 320, 340],
+      { x0: 20, y0: 40, width: 500, height: 500 },
+    );
+    expect(norm[0]).toBeCloseTo(0.2, 5);
+    expect(norm[1]).toBeCloseTo(0.4, 5);
+    expect(norm[2]).toBeCloseTo(0.6, 5);
+    expect(norm[3]).toBeCloseTo(0.8, 5);
   });
 
   it('round-trips normalized [0..1] to PDF Bottom-Left user space accurately', () => {
@@ -30,6 +62,21 @@ describe('CoordinateMapper (Zero-Drift [0..1] System)', () => {
     expect(back[3]).toBeCloseTo(original[3], 5);
   });
 
+  it('converts normalized Top-Left points to Bottom-Left PDF user space with clamping', () => {
+    expect(CoordinateMapper.normPointToPdfUserSpace([0, 0], 600, 800)).toEqual({
+      x: 0,
+      y: 800,
+    });
+    expect(CoordinateMapper.normPointToPdfUserSpace([1, 1], 600, 800)).toEqual({
+      x: 600,
+      y: 0,
+    });
+    expect(CoordinateMapper.normPointToPdfUserSpace([-1, 2], 600, 800)).toEqual({
+      x: 0,
+      y: 0,
+    });
+  });
+
   it('scales viewport pixels proportionally across 50%-400% zoom without drift', () => {
     const norm: [number, number, number, number] = [0.25, 0.5, 0.75, 0.6];
     const px1x = CoordinateMapper.normToViewportPixels(norm, 600, 800);
@@ -39,45 +86,15 @@ describe('CoordinateMapper (Zero-Drift [0..1] System)', () => {
     expect(px3x.width).toBeCloseTo(px1x.width * 3, 5);
     expect(px3x.height).toBeCloseTo(px1x.height * 3, 5);
   });
-});
 
-describe('AnnotationExporter', () => {
-  it('exports highlights, notes, and ink into a new valid PDF without mutating original', async () => {
-    const doc = await PDFDocument.create();
-    doc.addPage([600, 800]);
-    const originalBytes = await doc.save();
+  it('converts client pointer coordinates to clamped normalized [0..1] points', () => {
+    const container = { left: 100, top: 50, width: 400, height: 600 } as DOMRect;
+    expect(CoordinateMapper.clientPointToNorm(300, 350, container)).toEqual([0.5, 0.5]);
+    expect(CoordinateMapper.clientPointToNorm(50, 900, container)).toEqual([0, 1]);
+  });
 
-    const exportedBytes = await AnnotationExporter.exportAnnotatedPdf({
-      originalPdfBytes: originalBytes,
-      highlights: [
-        {
-          id: 'hl-1',
-          page: 1,
-          rects: [[0.1, 0.1, 0.4, 0.14]],
-          conceptId: 'goroutine',
-          label: 'Goroutine',
-        },
-      ],
-      notes: [
-        {
-          id: 'note-1',
-          page: 1,
-          position: [0.5, 0.5],
-          text: 'Key concurrency primitive',
-          createdAt: '2026-11-24T00:00:00Z',
-        },
-      ],
-      inks: [
-        {
-          id: 'ink-1',
-          page: 1,
-          points: [[0.2, 0.2], [0.3, 0.25]],
-        },
-      ],
-    });
-
-    expect(exportedBytes.byteLength).toBeGreaterThan(originalBytes.byteLength);
-    const reloaded = await PDFDocument.load(exportedBytes);
-    expect(reloaded.getPageCount()).toBe(1);
+  it('handles zero-size container rect in clientPointToNorm gracefully', () => {
+    const container = { left: 0, top: 0, width: 0, height: 0 } as DOMRect;
+    expect(CoordinateMapper.clientPointToNorm(0.4, 0.6, container)).toEqual([0.4, 0.6]);
   });
 });

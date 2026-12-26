@@ -16,6 +16,7 @@ import type {
   Popup3DRegion,
   SearchHighlightTarget,
   StickyNoteItem,
+  ViewerLabels,
 } from '../types.js';
 
 export interface PageDimensions {
@@ -51,6 +52,7 @@ export interface ContinuousPdfViewerProps {
   visibility: LayerVisibilityState;
   tool?: InteractionTool;
   callbacks?: SvgOverlayCallbacks & Popup3DCallbacks;
+  labels?: ViewerLabels;
   onDocumentLoaded?: (info: {
     numPages: number;
     ocgLayers: OcgLayerInfo[];
@@ -76,6 +78,7 @@ interface PageSlotProps {
   visibility: LayerVisibilityState;
   tool: InteractionTool;
   callbacks: SvgOverlayCallbacks & Popup3DCallbacks;
+  labels?: ViewerLabels;
   registerSlot: (pageNumber: number, el: HTMLDivElement | null) => void;
 }
 
@@ -96,6 +99,7 @@ const ContinuousPageSlot: React.FC<PageSlotProps> = ({
   visibility,
   tool,
   callbacks,
+  labels,
   registerSlot,
 }) => {
   const slotRef = useRef<HTMLDivElement | null>(null);
@@ -142,10 +146,16 @@ const ContinuousPageSlot: React.FC<PageSlotProps> = ({
         visibility,
         tool,
         searchHighlight,
+        labels,
       },
       callbacks,
     );
-    const popupLayer = new Popup3DLayer(figures, visibility.popup3d, callbacks);
+    const popupLayer = new Popup3DLayer(
+      figures,
+      visibility.popup3d,
+      callbacks,
+      labels?.popup3dBadge,
+    );
     const pv = new LayeredPdfPageView(host, [svgLayer, popupLayer]);
 
     svgLayerRef.current = svgLayer;
@@ -191,7 +201,9 @@ const ContinuousPageSlot: React.FC<PageSlotProps> = ({
       visibility,
       tool,
       searchHighlight,
+      labels,
     });
+    popupLayerRef.current?.setBadgeFormatter(labels?.popup3dBadge);
     popupLayerRef.current?.setState(figures, visibility.popup3d);
   }, [
     isActive,
@@ -209,6 +221,7 @@ const ContinuousPageSlot: React.FC<PageSlotProps> = ({
     visibility,
     tool,
     searchHighlight,
+    labels,
   ]);
 
   return (
@@ -236,7 +249,7 @@ const ContinuousPageSlot: React.FC<PageSlotProps> = ({
             fontSize: '12px',
           }}
         >
-          Trang {pageNumber}
+          {labels?.pagePlaceholder ? labels.pagePlaceholder(pageNumber) : `Page ${pageNumber}`}
         </div>
       )}
     </div>
@@ -265,6 +278,7 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
   visibility,
   tool = 'select',
   callbacks = {},
+  labels,
   onDocumentLoaded,
   className,
 }) => {
@@ -427,6 +441,7 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
             visibility={visibility}
             tool={tool}
             callbacks={callbacks}
+            labels={labels}
             registerSlot={registerSlot}
           />
         );

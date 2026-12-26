@@ -17,16 +17,28 @@ export class Popup3DLayer implements LayerPlugin {
   private regions: Popup3DRegion[] = [];
   private visible = true;
   private callbacks: Popup3DCallbacks;
+  private badgeFormatter?: (title: string) => string;
 
-  constructor(regions: Popup3DRegion[] = [], visible = true, callbacks: Popup3DCallbacks = {}) {
+  constructor(
+    regions: Popup3DRegion[] = [],
+    visible = true,
+    callbacks: Popup3DCallbacks = {},
+    badgeFormatter?: (title: string) => string,
+  ) {
     this.regions = regions;
     this.visible = visible;
     this.callbacks = callbacks;
+    this.badgeFormatter = badgeFormatter;
   }
 
   setState(regions: Popup3DRegion[], visible: boolean): void {
     this.regions = regions;
     this.visible = visible;
+    this.render();
+  }
+
+  setBadgeFormatter(formatter?: (title: string) => string): void {
+    this.badgeFormatter = formatter;
     this.render();
   }
 
@@ -134,7 +146,9 @@ export class Popup3DLayer implements LayerPlugin {
       }
 
       const badge = document.createElement('span');
-      badge.textContent = `🧊 3D: ${reg.title}`;
+      badge.textContent = this.badgeFormatter
+        ? this.badgeFormatter(reg.title)
+        : `🧊 3D: ${reg.title}`;
       Object.assign(badge.style, {
         position: 'absolute',
         top: '4px',

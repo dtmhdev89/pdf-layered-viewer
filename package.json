@@ -1,9 +1,40 @@
 {
-  "name": "@concept-reader/pdf-layered-viewer",
+  "name": "@hieudev89/pdf-layered-viewer",
   "version": "0.1.0",
-  "description": "Framework-agnostic & React-ready layered PDF viewer built directly on pdfjs-dist with zero-drift [0..1] overlays, OCG layer control, 2.5D pop-ups, and pdf-lib export (Apache 2.0 / MIT).",
+  "description": "Framework-agnostic and React-ready layered PDF viewer built directly on pdfjs-dist with zero-drift [0..1] overlays, OCG layer control, 2.5D pop-ups, and pdf-lib export.",
   "type": "module",
   "license": "Apache-2.0",
+  "author": "Dinh Tran Minh Hieu",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dtmhdev89/pdf-layered-viewer.git"
+  },
+  "homepage": "https://github.com/dtmhdev89/pdf-layered-viewer#readme",
+  "bugs": {
+    "url": "https://github.com/dtmhdev89/pdf-layered-viewer/issues"
+  },
+  "keywords": [
+    "pdf",
+    "pdfjs",
+    "pdfjs-dist",
+    "pdf-viewer",
+    "react",
+    "svg-overlay",
+    "annotations",
+    "pdf-lib",
+    "ocg"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -18,8 +49,10 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
+    "clean": "rm -rf dist",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "prepublishOnly": "npm run clean && npm run typecheck && npm run test && npm run build"
   },
   "dependencies": {
     "pdf-lib": "^1.17.1",

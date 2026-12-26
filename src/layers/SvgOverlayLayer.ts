@@ -1,5 +1,6 @@
 import { CoordinateMapper } from '../coordinates.js';
 import type {
+  FacetStyleConfig,
   HighlightDensityMode,
   HighlightItem,
   InkStrokeItem,
@@ -14,50 +15,57 @@ import type {
   RhetoricalFacet,
   SearchHighlightTarget,
   StickyNoteItem,
+  ViewerLabels,
 } from '../types.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-const FACET_STYLES: Record<
-  RhetoricalFacet,
-  { icon: string; label: string; description: string; accent: string; bg: string }
-> = {
+export const DEFAULT_FACET_STYLES: Record<RhetoricalFacet, FacetStyleConfig> = {
   definition: {
     icon: '📌',
-    label: 'Định nghĩa',
-    description: 'Giải thích trực tiếp khái niệm/thuật ngữ là gì',
+    label: 'Definition',
+    description: 'Directly defines a concept or term',
     accent: '#0284c7',
     bg: 'rgba(224, 242, 254, 0.95)',
   },
   warning: {
     icon: '⚠️',
-    label: 'Cảnh báo',
-    description: 'Nêu rủi ro, sai lầm thường gặp, bẫy kỹ thuật hoặc hạn chế cần tránh',
+    label: 'Warning',
+    description: 'Highlights risks, common pitfalls, edge cases, or limitations to avoid',
     accent: '#d97706',
     bg: 'rgba(254, 243, 199, 0.95)',
   },
   mechanism: {
     icon: '💡',
-    label: 'Cơ chế / Giải pháp',
-    description: 'Giải thích cách hoạt động, nguyên lý, giải pháp hoặc khuyến nghị hành động',
+    label: 'Mechanism / Solution',
+    description: 'Explains how something works, principles, solutions, or recommended actions',
     accent: '#0d9488',
     bg: 'rgba(204, 251, 241, 0.95)',
   },
   example: {
     icon: '🧪',
-    label: 'Ví dụ',
-    description: 'Minh họa cụ thể, tình huống giả định, đoạn code mẫu hoặc số liệu dẫn chứng',
+    label: 'Example',
+    description: 'Concrete illustration, scenario, code sample, or supporting evidence',
     accent: '#7c3aed',
     bg: 'rgba(243, 232, 255, 0.95)',
   },
   point: {
     icon: '🔹',
-    label: 'Ý chung',
-    description: 'Thông tin nền, mô tả bối cảnh hoặc câu chuyển ý thông thường',
+    label: 'Key Point',
+    description: 'Background context, general note, or transitional statement',
     accent: '#475569',
     bg: 'rgba(241, 245, 249, 0.95)',
   },
 };
+
+export function resolveFacetStyle(
+  facet: RhetoricalFacet,
+  overrides?: Partial<Record<RhetoricalFacet, Partial<FacetStyleConfig>>>,
+): FacetStyleConfig {
+  const base = DEFAULT_FACET_STYLES[facet] ?? DEFAULT_FACET_STYLES.point;
+  const override = overrides?.[facet];
+  return override ? { ...base, ...override } : base;
+}
 
 const NODE_KIND_COLORS: Record<string, string> = {
   concept: '#d97706',     // warm amber-600 (calm underline & soft pastel)
@@ -67,7 +75,7 @@ const NODE_KIND_COLORS: Record<string, string> = {
   agent: '#ea580c',       // orange-600
 };
 
-function rectOverlapRatio(a: NormRect, b: NormRect): number {
+export function rectOverlapRatio(a: NormRect, b: NormRect): number {
   const x0 = Math.max(a[0], b[0]);
   const y0 = Math.max(a[1], b[1]);
   const x1 = Math.min(a[2], b[2]);
@@ -79,7 +87,7 @@ function rectOverlapRatio(a: NormRect, b: NormRect): number {
   return inter / Math.min(areaA, areaB);
 }
 
-function rectsOverlapList(candidateRects: NormRect[], existingRects: NormRect[]): boolean {
+export function rectsOverlapList(candidateRects: NormRect[], existingRects: NormRect[]): boolean {
   for (const cr of candidateRects) {
     for (const er of existingRects) {
       if (rectOverlapRatio(cr, er) >= 0.65) return true;
@@ -159,6 +167,7 @@ export interface SvgOverlayData {
   visibility: LayerVisibilityState;
   tool: InteractionTool;
   searchHighlight?: SearchHighlightTarget | null;
+  labels?: ViewerLabels;
 }
 
 /**
@@ -518,7 +527,9 @@ export class SvgOverlayLayer implements LayerPlugin {
       g.style.pointerEvents = 'none';
 
       const title = document.createElementNS(SVG_NS, 'title');
-      title.textContent = `Keyword: ${kw.term}${kw.saved ? ' (đã lưu)' : ''}`;
+      const kwPrefix = this.data.labels?.keywordTooltipPrefix ?? 'Keyword';
+      const kwSavedSuffix = this.data.labels?.keywordSavedSuffix ?? '(saved)';
+      title.textContent = `${kwPrefix}: ${kw.term}${kw.saved ? ` ${kwSavedSuffix}` : ''}`;
       g.appendChild(title);
 
       const kwBgRects: SVGRectElement[] = [];
@@ -589,7 +600,7 @@ export class SvgOverlayLayer implements LayerPlugin {
     // Paragraph Comprehension Layer (ADR-27 / Section 9: Compact Icon-Only Marker + Topic Sentence Spotlight, no left border bar)
     for (const gloss of paragraphGlosses) {
       if (gloss.page !== pageNumber) continue;
-      const fStyle = FACET_STYLES[gloss.facet] ?? FACET_STYLES.point;
+      const fStyle = resolveFacetStyle(gloss.facet, this.data.labels?.facetStyles);
       const isFocused = activeGlossId === gloss.id;
 
       // 1. Topic Sentence per-line faint highlight (shown on Hover-to-Spotlight or Skim Mode toggle)
@@ -627,12 +638,14 @@ export class SvgOverlayLayer implements LayerPlugin {
       // 3. Compact Icon-Only Marker on the right margin (click opens & highlights in Right Menu)
       const iconBtn = document.createElement('button');
       iconBtn.type = 'button';
+      const gistPrefix = this.data.labels?.paragraphGistPrefix ?? 'Paragraph gist';
+      const topicPrefix = this.data.labels?.topicSentencePrefix ?? 'Topic sentence';
       const tipParts = [
         `${fStyle.icon} ${fStyle.label} (${fStyle.description})`,
-        `Ý đoạn: ${gloss.rheme}`,
+        `${gistPrefix}: ${gloss.rheme}`,
       ];
       if (gloss.secondaryTerms?.length) tipParts.push(`+ ${gloss.secondaryTerms.join(', ')}`);
-      if (gloss.topicSentence) tipParts.push(`Câu chủ đề: "${gloss.topicSentence}"`);
+      if (gloss.topicSentence) tipParts.push(`${topicPrefix}: "${gloss.topicSentence}"`);
       iconBtn.title = tipParts.join('\n');
       iconBtn.textContent = fStyle.icon;
       Object.assign(iconBtn.style, {

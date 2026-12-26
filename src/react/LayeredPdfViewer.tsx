@@ -16,6 +16,7 @@ import type {
   Popup3DRegion,
   SearchHighlightTarget,
   StickyNoteItem,
+  ViewerLabels,
 } from '../types.js';
 
 export interface LayeredPdfViewerProps {
@@ -38,6 +39,7 @@ export interface LayeredPdfViewerProps {
   visibility: LayerVisibilityState;
   tool?: InteractionTool;
   callbacks?: SvgOverlayCallbacks & Popup3DCallbacks;
+  labels?: ViewerLabels;
   onPageTurnRequest?: (direction: 'next' | 'prev') => void;
   onDocumentLoaded?: (info: {
     numPages: number;
@@ -70,6 +72,7 @@ export const LayeredPdfViewer: React.FC<LayeredPdfViewerProps> = ({
   visibility,
   tool = 'select',
   callbacks = {},
+  labels,
   onPageTurnRequest,
   onDocumentLoaded,
   className,
@@ -141,14 +144,24 @@ export const LayeredPdfViewer: React.FC<LayeredPdfViewerProps> = ({
         visibility,
         tool,
         searchHighlight,
+        labels,
       },
       callbacks,
     );
-    const popupLayer = new Popup3DLayer(popup3dRegions, visibility.popup3d, callbacks);
+    const popupLayer = new Popup3DLayer(
+      popup3dRegions,
+      visibility.popup3d,
+      callbacks,
+      labels?.popup3dBadge,
+    );
     const pageView = new LayeredPdfPageView(
       hostRef.current,
       [svgLayer, popupLayer],
-      { onPageTurnRequest: (dir) => onTurnRef.current?.(dir) },
+      {
+        onPageTurnRequest: (dir) => onTurnRef.current?.(dir),
+        dragNextPageTitle: labels?.dragNextPageTitle,
+        dragPrevPageTitle: labels?.dragPrevPageTitle,
+      },
     );
 
     svgLayerRef.current = svgLayer;
@@ -211,7 +224,9 @@ export const LayeredPdfViewer: React.FC<LayeredPdfViewerProps> = ({
       visibility,
       tool,
       searchHighlight,
+      labels,
     });
+    popupLayerRef.current?.setBadgeFormatter(labels?.popup3dBadge);
     popupLayerRef.current?.setState(popup3dRegions, visibility.popup3d);
   }, [
     highlights,
@@ -228,12 +243,13 @@ export const LayeredPdfViewer: React.FC<LayeredPdfViewerProps> = ({
     visibility,
     tool,
     searchHighlight,
+    labels,
   ]);
 
   if (error) {
     return (
       <div className={className} style={{ padding: 24, color: '#dc2626' }}>
-        Lỗi tải PDF: {error}
+        {labels?.loadErrorPrefix ?? 'Failed to load PDF:'} {error}
       </div>
     );
   }

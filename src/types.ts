@@ -122,6 +122,44 @@ export interface PageLayerContext {
 }
 
 /**
+ * Visual style and label metadata for a rhetorical facet margin marker.
+ */
+export interface FacetStyleConfig {
+  icon: string;
+  label: string;
+  description: string;
+  accent: string;
+  bg: string;
+}
+
+/**
+ * Optional localization/label overrides for UI tooltips, placeholders, and error text.
+ * All fields default to English when omitted.
+ */
+export interface ViewerLabels {
+  /** Prefix shown when loading a PDF fails. Defaults to `'Failed to load PDF:'`. */
+  loadErrorPrefix?: string;
+  /** Placeholder text for unmounted pages in continuous scroll mode. Defaults to `(p) => 'Page ' + p`. */
+  pagePlaceholder?: (pageNumber: number) => string;
+  /** Tooltip for the right-edge drag zone. Defaults to `'Drag left for next page'`. */
+  dragNextPageTitle?: string;
+  /** Tooltip for the left-edge drag zone. Defaults to `'Drag right for previous page'`. */
+  dragPrevPageTitle?: string;
+  /** Prefix for keyword tooltips. Defaults to `'Keyword'`. */
+  keywordTooltipPrefix?: string;
+  /** Suffix appended to saved keyword tooltips. Defaults to `'(saved)'`. */
+  keywordSavedSuffix?: string;
+  /** Prefix for paragraph gloss tooltips. Defaults to `'Paragraph gist'`. */
+  paragraphGistPrefix?: string;
+  /** Prefix for topic sentence tooltips. Defaults to `'Topic sentence'`. */
+  topicSentencePrefix?: string;
+  /** Optional style/label overrides per rhetorical facet. */
+  facetStyles?: Partial<Record<RhetoricalFacet, Partial<FacetStyleConfig>>>;
+  /** Formatter for 3D popup region badges. Defaults to `(title) => '🧊 3D: ' + title`. */
+  popup3dBadge?: (title: string) => string;
+}
+
+/**
  * Strategy interface for extensible overlay layers mounted on each PDF page.
  */
 export interface LayerPlugin {

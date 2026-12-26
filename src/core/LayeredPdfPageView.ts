@@ -12,6 +12,8 @@ export interface LayeredPageOptions {
 
 export interface EdgePeelCallbacks {
   onPageTurnRequest?: (direction: 'next' | 'prev') => void;
+  dragNextPageTitle?: string;
+  dragPrevPageTitle?: string;
 }
 
 /**
@@ -176,7 +178,10 @@ export class LayeredPdfPageView {
         zIndex: '6',
         cursor: side === 'right' ? 'grab' : 'grab',
       });
-      zone.title = side === 'right' ? 'Kéo sang trái để sang trang' : 'Kéo sang phải để lùi trang';
+      zone.title =
+        side === 'right'
+          ? (this.edgeCallbacks.dragNextPageTitle ?? 'Drag left for next page')
+          : (this.edgeCallbacks.dragPrevPageTitle ?? 'Drag right for previous page');
 
       let startX: number | null = null;
       zone.addEventListener('pointerdown', (ev) => {

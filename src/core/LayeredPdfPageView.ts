@@ -4,9 +4,12 @@ import type { LayerPlugin, PageLayerContext } from '../types.js';
 import type { LayeredPdfDocument } from './LayeredPdfDocument.js';
 
 export interface LayeredPageOptions {
+  /** 1-indexed PDF page number. */
   pageNumber: number;
+  /** Zoom scale factor (e.g. `1.25`). */
   scale: number;
-  hiddenOcgIds?: Set<string>;
+  /** OCG layer IDs to hide when rendering the base canvas. */
+  hiddenOcgIds?: Iterable<string>;
   plugins?: LayerPlugin[];
 }
 

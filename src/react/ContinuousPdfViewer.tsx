@@ -1,23 +1,20 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { LayeredPdfDocument } from '../core/LayeredPdfDocument.js';
 import { LayeredPdfPageView } from '../core/LayeredPdfPageView.js';
 import { Popup3DLayer, type Popup3DCallbacks } from '../layers/Popup3DLayer.js';
 import { SvgOverlayLayer, type SvgOverlayCallbacks } from '../layers/SvgOverlayLayer.js';
 import type {
   HighlightDensityMode,
-  HighlightItem,
-  InkStrokeItem,
   InteractionTool,
+  LayerVisibilityInput,
   LayerVisibilityState,
   OcgLayerInfo,
-  PageKeywordItem,
-  ParagraphGlossItem,
+  PageOverlayData,
   PdfOutlineNode,
-  Popup3DRegion,
   SearchHighlightTarget,
-  StickyNoteItem,
   ViewerLabels,
 } from '../types.js';
+import { getHiddenOcgKey, normalizeVisibility } from '../visibility.js';
 
 export interface PageDimensions {
   page: number;
@@ -25,21 +22,22 @@ export interface PageDimensions {
   height: number;
 }
 
-export interface PageOverlayPayload {
-  highlights: HighlightItem[];
-  notes: StickyNoteItem[];
-  inks: InkStrokeItem[];
-  figures: Popup3DRegion[];
-  pageKeywords?: PageKeywordItem[];
-  paragraphGlosses?: ParagraphGlossItem[];
-}
+/**
+ * Per-page overlay payload used by `ContinuousPdfViewer`.
+ * Prefer `popup3dRegions`; `figures` is kept as a deprecated alias for backward compatibility.
+ */
+export type PageOverlayPayload = PageOverlayData;
 
 export interface ContinuousPdfViewerProps {
+  /** PDF URL string or binary `Uint8Array`. */
   source: Uint8Array | string;
-  scale: number;
+  /** Zoom scale factor. @default 1.2 */
+  scale?: number;
+  /** Explicit URL to `pdf.worker.min.mjs` (recommended for Vite/Next.js bundlers). */
   workerSrc?: string;
   pageDimensions?: PageDimensions[];
-  overlaysByPage: Record<number, PageOverlayPayload>;
+  /** Optional map from 1-indexed page number to overlays for that page. */
+  overlaysByPage?: Record<number, PageOverlayPayload>;
   onNeedPageOverlay?: (pageNumber: number) => void;
   scrollToPageRequest?: { page: number; nonce: number } | null;
   onVisiblePageChange?: (pageNumber: number) => void;
@@ -47,9 +45,15 @@ export interface ContinuousPdfViewerProps {
   activeGlossId?: string | null;
   activeKeywordId?: string | null;
   activeConceptId?: string | null;
+  /** Highlight density mode. @default 'minimal' */
   highlightDensity?: HighlightDensityMode;
   showAllTopicSentences?: boolean;
-  visibility: LayerVisibilityState;
+  /**
+   * Optional partial visibility config. Missing flags default to `true`,
+   * and `hiddenOcgIds` accepts `string[]` or `Set<string>`.
+   */
+  visibility?: LayerVisibilityInput;
+  /** Active interaction tool. @default 'select' */
   tool?: InteractionTool;
   callbacks?: SvgOverlayCallbacks & Popup3DCallbacks;
   labels?: ViewerLabels;
@@ -76,6 +80,7 @@ interface PageSlotProps {
   highlightDensity?: HighlightDensityMode;
   showAllTopicSentences?: boolean;
   visibility: LayerVisibilityState;
+  hiddenOcgKey: string;
   tool: InteractionTool;
   callbacks: SvgOverlayCallbacks & Popup3DCallbacks;
   labels?: ViewerLabels;
@@ -97,6 +102,7 @@ const ContinuousPageSlot: React.FC<PageSlotProps> = ({
   highlightDensity = 'minimal',
   showAllTopicSentences = false,
   visibility,
+  hiddenOcgKey,
   tool,
   callbacks,
   labels,
@@ -110,10 +116,9 @@ const ContinuousPageSlot: React.FC<PageSlotProps> = ({
   const highlights = overlay?.highlights ?? [];
   const notes = overlay?.notes ?? [];
   const inks = overlay?.inks ?? [];
-  const figures = overlay?.figures ?? [];
+  const popup3dRegions = overlay?.popup3dRegions ?? overlay?.figures ?? [];
   const pageKeywords = overlay?.pageKeywords ?? [];
   const paragraphGlosses = overlay?.paragraphGlosses ?? [];
-  const hiddenOcgKey = Array.from(visibility.hiddenOcgIds).sort().join(',');
 
   useEffect(() => {
     registerSlot(pageNumber, slotRef.current);
@@ -151,7 +156,7 @@ const ContinuousPageSlot: React.FC<PageSlotProps> = ({
       callbacks,
     );
     const popupLayer = new Popup3DLayer(
-      figures,
+      popup3dRegions,
       visibility.popup3d,
       callbacks,
       labels?.popup3dBadge,
@@ -204,7 +209,7 @@ const ContinuousPageSlot: React.FC<PageSlotProps> = ({
       labels,
     });
     popupLayerRef.current?.setBadgeFormatter(labels?.popup3dBadge);
-    popupLayerRef.current?.setState(figures, visibility.popup3d);
+    popupLayerRef.current?.setState(popup3dRegions, visibility.popup3d);
   }, [
     isActive,
     highlights,
@@ -217,7 +222,7 @@ const ContinuousPageSlot: React.FC<PageSlotProps> = ({
     activeConceptId,
     highlightDensity,
     showAllTopicSentences,
-    figures,
+    popup3dRegions,
     visibility,
     tool,
     searchHighlight,
@@ -258,14 +263,25 @@ const ContinuousPageSlot: React.FC<PageSlotProps> = ({
 
 /**
  * Virtualized Continuous Vertical Scroll PDF Viewer.
- * Renders only pages within the viewport (+900px buffer) while preserving exact [0..1] overlays.
+ * Renders only pages within the viewport (+900px buffer) while preserving exact `[0..1]` overlays.
+ * Works out of the box with just `source`.
+ *
+ * @example
+ * ```tsx
+ * import '@hieudev89/pdf-layered-viewer/styles.css';
+ * import { ContinuousPdfViewer } from '@hieudev89/pdf-layered-viewer/react';
+ *
+ * export function Reader() {
+ *   return <ContinuousPdfViewer source="/sample.pdf" />;
+ * }
+ * ```
  */
 export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
   source,
-  scale,
+  scale = 1.2,
   workerSrc,
   pageDimensions = [],
-  overlaysByPage,
+  overlaysByPage = {},
   onNeedPageOverlay,
   scrollToPageRequest,
   onVisiblePageChange,
@@ -283,7 +299,9 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
   className,
 }) => {
   const [doc, setDoc] = useState<LayeredPdfDocument | null>(null);
+  const docRef = useRef<LayeredPdfDocument | null>(null);
   const [numPages, setNumPages] = useState(0);
+  const [error, setError] = useState<string | null>(null);
   const [activePages, setActivePages] = useState<Set<number>>(() => new Set([1, 2, 3]));
   const slotElementsRef = useRef<Map<number, HTMLDivElement>>(new Map());
   const observerRef = useRef<IntersectionObserver | null>(null);
@@ -292,35 +310,73 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
   onNeedOverlayRef.current = onNeedPageOverlay;
   const onVisibleChangeRef = useRef(onVisiblePageChange);
   onVisibleChangeRef.current = onVisiblePageChange;
+  const onDocLoadedRef = useRef(onDocumentLoaded);
+  onDocLoadedRef.current = onDocumentLoaded;
 
-  const dimMap = new Map(pageDimensions.map((d) => [d.page, d]));
+  const semanticHighlights = visibility?.semanticHighlights ?? true;
+  const stickyNotes = visibility?.stickyNotes ?? true;
+  const inkStrokes = visibility?.inkStrokes ?? true;
+  const popup3d = visibility?.popup3d ?? true;
+  const hiddenOcgKey = getHiddenOcgKey(visibility?.hiddenOcgIds);
+
+  const normalizedVisibility = useMemo(
+    () =>
+      normalizeVisibility({
+        semanticHighlights,
+        stickyNotes,
+        inkStrokes,
+        popup3d,
+        hiddenOcgIds: hiddenOcgKey ? hiddenOcgKey.split(',') : [],
+      }),
+    [semanticHighlights, stickyNotes, inkStrokes, popup3d, hiddenOcgKey],
+  );
+
+  const dimMap = useMemo(
+    () => new Map(pageDimensions.map((d) => [d.page, d])),
+    [pageDimensions],
+  );
+
+  // Destroy loaded PDFDocumentProxy when component unmounts
+  useEffect(() => {
+    return () => {
+      void docRef.current?.destroy();
+      docRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
+    setError(null);
+
     const load = async () => {
-      const bytes = typeof source === 'string' ? undefined : new Uint8Array(source);
-      const loaded = await LayeredPdfDocument.load(
-        bytes ? { data: bytes, workerSrc } : { url: source as string, workerSrc },
-      );
-      if (cancelled) {
-        await loaded.destroy();
-        return;
+      try {
+        const bytes = typeof source === 'string' ? undefined : new Uint8Array(source);
+        const loaded = await LayeredPdfDocument.load(
+          bytes ? { data: bytes, workerSrc } : { url: source as string, workerSrc },
+        );
+        if (cancelled) {
+          await loaded.destroy();
+          return;
+        }
+        const outline = await loaded.getOutline();
+        if (cancelled) {
+          await loaded.destroy();
+          return;
+        }
+        await docRef.current?.destroy();
+        docRef.current = loaded;
+        setDoc(loaded);
+        setNumPages(loaded.numPages);
+        onDocLoadedRef.current?.({
+          numPages: loaded.numPages,
+          ocgLayers: loaded.getOcgLayers(),
+          outline,
+        });
+      } catch (err) {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : String(err));
+        }
       }
-      const outline = await loaded.getOutline();
-      if (cancelled) {
-        await loaded.destroy();
-        return;
-      }
-      setDoc((prev) => {
-        void prev?.destroy();
-        return loaded;
-      });
-      setNumPages(loaded.numPages);
-      onDocumentLoaded?.({
-        numPages: loaded.numPages,
-        ocgLayers: loaded.getOcgLayers(),
-        outline,
-      });
     };
     void load();
     return () => {
@@ -351,7 +407,6 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
                 }
               }
             } else if (next.has(p)) {
-              // Keep a small window around currently visible pages
               let nearVisible = false;
               for (const [vp, ratio] of ratiosRef.current.entries()) {
                 if (ratio > 0 && Math.abs(vp - p) <= 2) {
@@ -416,6 +471,14 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
     }
   }, [scrollToPageRequest]);
 
+  if (error) {
+    return (
+      <div className={className} style={{ padding: 24, color: '#dc2626' }}>
+        {labels?.loadErrorPrefix ?? 'Failed to load PDF:'} {error}
+      </div>
+    );
+  }
+
   if (!doc || numPages === 0) return null;
 
   return (
@@ -438,7 +501,8 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
             activeConceptId={activeConceptId}
             highlightDensity={highlightDensity}
             showAllTopicSentences={showAllTopicSentences}
-            visibility={visibility}
+            visibility={normalizedVisibility}
+            hiddenOcgKey={hiddenOcgKey}
             tool={tool}
             callbacks={callbacks}
             labels={labels}

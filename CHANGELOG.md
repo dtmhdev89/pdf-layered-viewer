@@ -5,6 +5,27 @@ All notable changes to `@hieudev89/pdf-layered-viewer` will be documented in thi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.2] - 2026-12-27
+
+### Added
+- Unified `<PdfViewer mode="page" | "continuous" />` React component in `@hieudev89/pdf-layered-viewer/react`.
+- One-call framework-agnostic `createLayeredPdfViewer(target, options)` factory in `@hieudev89/pdf-layered-viewer`.
+- Official baseline stylesheet exported as `@hieudev89/pdf-layered-viewer/styles.css` for `.textLayer` and overlay alignment.
+- `LayerVisibilityInput`, `PageOverlayData`, `normalizeVisibility()`, `getHiddenOcgKey()`, and `DEFAULT_VISIBILITY` helpers.
+- AI-ready documentation (`llms.txt` and `llms-full.txt`), JSDoc `@example` annotations on public APIs, and expanded `README.md` (3-tier Quick Start, Next.js guide, canonical recipes, anti-patterns).
+- `"sideEffects": ["*.css"]` and expanded npm discovery `keywords`.
+
+### Changed
+- **Backward-compatible zero-config defaults:** `LayeredPdfViewer`, `ContinuousPdfViewer`, and `PdfViewer` now work with just `source` (`defaultPage = 1`, `scale = 1.2`, optional partial `visibility`, optional `overlaysByPage`).
+- `hiddenOcgIds` now accepts any `Iterable<string>` (e.g. `string[]` or `Set<string>`) across `LayerVisibilityInput`, `LayeredPdfDocument`, and `LayeredPdfPageView`.
+- `conceptId` and `label` are now optional on `HighlightItem` (each ungrouped highlight renders independently in `minimal` density mode).
+- `PageOverlayPayload` now prefers `popup3dRegions` (`figures` retained as a `@deprecated` alias).
+
+### Fixed
+- Fixed `PDFDocumentProxy` memory leak when `LayeredPdfViewer` or `ContinuousPdfViewer` unmounts (always calls `doc.destroy()`).
+- Fixed potential stale `onDocumentLoaded` closures in React viewers and avoided unnecessary overlay re-renders from inline `visibility` objects/arrays.
+- Added error UI state when loading a PDF fails in `ContinuousPdfViewer`.
+
 ## [0.1.1] - 2026-12-27
 
 ### Added

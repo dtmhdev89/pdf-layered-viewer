@@ -15,16 +15,36 @@ export type OccurrenceRole = 'defining' | 'example' | 'elaborating' | 'passing';
 
 export type HighlightDensityMode = 'minimal' | 'clean' | 'full';
 
+/**
+ * Highlight overlay item anchored in normalized `[0..1]` Top-Left CropBox space.
+ * Only `id`, `page`, and `rects` are required; semantic AI fields are optional.
+ *
+ * @example
+ * ```ts
+ * const hl: HighlightItem = {
+ *   id: 'hl-1',
+ *   page: 1,
+ *   rects: [[0.1, 0.2, 0.5, 0.24]],
+ *   color: '#facc15',
+ * };
+ * ```
+ */
 export interface HighlightItem {
   id: string;
-  page: number; // 1-indexed
+  /** 1-indexed PDF page number. */
+  page: number;
+  /** Normalized `[x0, y0, x1, y1]` rectangles relative to the CropBox. */
   rects: NormRect[];
-  conceptId: string;
-  label: string;
+  /** Optional semantic concept grouping identifier (used by AI/study apps). */
+  conceptId?: string;
+  /** Optional human-readable label or tooltip text. */
+  label?: string;
+  /** Optional semantic node kind for default accent coloring. */
   nodeKind?: NodeKind;
   role?: OccurrenceRole;
   status?: 'proposed' | 'verified';
   familiarity?: 'unknown' | 'focus' | 'known';
+  /** Custom hex highlight color. */
   color?: string;
 }
 
@@ -96,12 +116,49 @@ export interface PdfOutlineNode {
   page: number;
 }
 
+/**
+ * Normalized visibility state stored internally by layers.
+ * Prefer `LayerVisibilityInput` when passing props so callers can omit defaults
+ * or pass plain arrays instead of `new Set()`.
+ */
 export interface LayerVisibilityState {
   semanticHighlights: boolean;
   stickyNotes: boolean;
   inkStrokes: boolean;
   popup3d: boolean;
   hiddenOcgIds: Set<string>;
+}
+
+/**
+ * Ergonomic partial visibility configuration accepted by React components and
+ * `createLayeredPdfViewer()`. Missing flags default to `true`; `hiddenOcgIds`
+ * accepts any `Iterable<string>` (such as `string[]` or `Set<string>`).
+ *
+ * @example
+ * ```ts
+ * const visibility: LayerVisibilityInput = {
+ *   popup3d: false,
+ *   hiddenOcgIds: ['draft-watermark'],
+ * };
+ * ```
+ */
+export type LayerVisibilityInput = Partial<Omit<LayerVisibilityState, 'hiddenOcgIds'>> & {
+  hiddenOcgIds?: Iterable<string>;
+};
+
+/**
+ * Unified overlay payload for a single PDF page.
+ * Prefer `popup3dRegions`; `figures` is retained as a deprecated alias for backward compatibility.
+ */
+export interface PageOverlayData {
+  highlights?: HighlightItem[];
+  notes?: StickyNoteItem[];
+  inks?: InkStrokeItem[];
+  pageKeywords?: PageKeywordItem[];
+  paragraphGlosses?: ParagraphGlossItem[];
+  popup3dRegions?: Popup3DRegion[];
+  /** @deprecated Use `popup3dRegions` instead. */
+  figures?: Popup3DRegion[];
 }
 
 export type InteractionTool = 'select' | 'highlight' | 'note' | 'ink' | 'marquee3d' | 'markKeyword';

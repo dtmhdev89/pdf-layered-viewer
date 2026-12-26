@@ -417,13 +417,15 @@ export class SvgOverlayLayer implements LayerPlugin {
     if (visibility.semanticHighlights) {
       for (const hl of highlights) {
         if (hl.page !== pageNumber) continue;
-        const isSpotlit = activeConceptId !== null && hl.conceptId === activeConceptId;
+        const conceptKey = hl.conceptId ?? hl.id;
+        const isSpotlit =
+          activeConceptId !== null && Boolean(hl.conceptId) && hl.conceptId === activeConceptId;
 
         if (highlightDensity === 'clean' && !isSpotlit) continue;
-        if (highlightDensity === 'minimal' && !isSpotlit && seenConceptsOnPage.has(hl.conceptId)) {
+        if (highlightDensity === 'minimal' && !isSpotlit && seenConceptsOnPage.has(conceptKey)) {
           continue;
         }
-        seenConceptsOnPage.add(hl.conceptId);
+        seenConceptsOnPage.add(conceptKey);
 
         const accent = hl.color ?? NODE_KIND_COLORS[hl.nodeKind ?? 'concept'] ?? '#d97706';
         const isProposed = hl.status === 'proposed';

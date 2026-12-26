@@ -1,6 +1,6 @@
 {
   "name": "@hieudev89/pdf-layered-viewer",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Framework-agnostic and React-ready layered PDF viewer built directly on pdfjs-dist with zero-drift [0..1] overlays, OCG layer control, 2.5D pop-ups, and pdf-lib export.",
   "type": "module",
   "license": "Apache-2.0",
@@ -19,10 +19,18 @@
     "pdfjs-dist",
     "pdf-viewer",
     "react",
+    "react-pdf-viewer",
     "svg-overlay",
+    "pdf-overlay",
+    "pdf-annotation",
+    "pdf-highlight",
+    "pdf-text-layer",
     "annotations",
     "pdf-lib",
-    "ocg"
+    "ocg",
+    "typescript",
+    "vite",
+    "nextjs"
   ],
   "engines": {
     "node": ">=18"
@@ -36,6 +44,9 @@
   "publishConfig": {
     "access": "public"
   },
+  "sideEffects": [
+    "*.css"
+  ],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -46,10 +57,11 @@
     "./react": {
       "types": "./dist/react/index.d.ts",
       "import": "./dist/react/index.js"
-    }
+    },
+    "./styles.css": "./dist/styles.css"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && node -e \"const fs=require('fs');fs.mkdirSync('dist',{recursive:true});fs.copyFileSync('src/styles/viewer.css','dist/styles.css')\"",
     "clean": "rm -rf dist",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",

@@ -82,6 +82,13 @@ describe('LayeredPdfDocument', () => {
     )) as { getGroups: () => Record<string, { visible?: boolean }> };
     expect(config.getGroups().layer1.visible).toBe(false);
     expect(config.getGroups().layer2.visible).toBe(true);
+
+    // Also supports plain Iterable<string> such as string[]
+    const configFromArray = (await doc.getOptionalContentConfigPromise([
+      'layer2',
+    ])) as { getGroups: () => Record<string, { visible?: boolean }> };
+    expect(configFromArray.getGroups().layer1.visible).toBe(true);
+    expect(configFromArray.getGroups().layer2.visible).toBe(false);
   });
 
   it('returns empty OCG list and undefined promise when OCG config is unavailable', async () => {

@@ -1,0 +1,256 @@
+# @hieudev89/pdf-layered-viewer — Full AI Reference (`llms-full.txt`)
+
+> Framework-agnostic and React-ready layered PDF viewer built directly on `pdfjs-dist`, with zero-drift `[0..1]` Top-Left CropBox overlays, Optional Content Groups (OCG), isolated 2.5D figure pop-ups, and non-destructive `pdf-lib` export.
+
+Package: `@hieudev89/pdf-layered-viewer` (ESM-only, TypeScript declarations included, Apache-2.0)
+Repository: `https://github.com/dtmhdev89/pdf-layered-viewer`
+
+---
+
+## Installation & Styles
+
+```bash
+npm install @hieudev89/pdf-layered-viewer
+```
+
+Optional peer dependencies (required only for `@hieudev89/pdf-layered-viewer/react`):
+- `react >= 18.0.0`
+- `react-dom >= 18.0.0`
+
+Import the baseline CSS once at app entry (prevents `.textLayer` misalignment):
+
+```ts
+import '@hieudev89/pdf-layered-viewer/styles.css';
+```
+
+---
+
+## Exports
+
+### `@hieudev89/pdf-layered-viewer` (Core — zero React dependency)
+- `createLayeredPdfViewer(target, options)` — One-call factory returning `LayeredPdfViewerController`
+- `LayeredPdfDocument` — Facade over `pdfjs-dist` (`load`, `numPages`, `getPage`, `getOcgLayers`, `getOptionalContentConfigPromise`, `getOutline`, `destroy`)
+- `LayeredPdfPageView` — Imperative page renderer (HiDPI base canvas, native `TextLayer`, edge-peel zones, 2.5D turn animation, `LayerPlugin[]` lifecycle)
+- `SvgOverlayLayer` — Vector overlay plugin (highlights, keywords, paragraph glosses, topic sentences, draggable sticky notes, ink strokes, marquee 3D, search highlights)
+- `Popup3DLayer` — Isolated 2.5D figure pop-up plugin cropped from the rendered canvas
+- `CoordinateMapper` — `[0..1]` Top-Left CropBox coordinate conversions (`clamp01`, `clampNormRect`, `topLeftPointsToNorm`, `pdfUserSpaceToNorm`, `normToPdfUserSpace`, `normPointToPdfUserSpace`, `normToViewportPixels`, `clientPointToNorm`)
+- `AnnotationExporter` — Non-destructive `pdf-lib` exporter (`exportAnnotatedPdf`)
+- `normalizeVisibility`, `getHiddenOcgKey`, `DEFAULT_VISIBILITY`
+- `DEFAULT_FACET_STYLES`, `resolveFacetStyle`, `extractSelectionNormRects`, `rectOverlapRatio`, `rectsOverlapList`
+
+### `@hieudev89/pdf-layered-viewer/react`
+- `PdfViewer` — Unified React component (`mode?: 'page' | 'continuous'`, defaults to `'page'`)
+- `LayeredPdfViewer` — Single-page React viewer (uncontrolled or controlled)
+- `ContinuousPdfViewer` — Virtualized continuous vertical scroll React viewer
+
+### `@hieudev89/pdf-layered-viewer/styles.css`
+- Baseline CSS for `.cr-pdf-page`, `.cr-pdf-canvas`, `.cr-pdf-text-layer`, `.cr-pdf-svg-layer`, `.cr-pdf-popup3d-layer`, `.cr-pdf-notes-layer`.
+
+---
+
+## Worker Setup (Vite & Next.js)
+
+### Vite (recommended)
+```ts
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+// Pass workerSrc={pdfWorkerUrl}
+```
+
+Alternative if relying on default `import.meta.url` resolution:
+```ts
+// vite.config.ts
+export default defineConfig({
+  optimizeDeps: {
+    exclude: ['@hieudev89/pdf-layered-viewer'],
+  },
+});
+```
+
+### Next.js (App Router)
+Use `'use client'` and dynamically import or disable SSR for components touching `pdfjs-dist`, and serve `pdf.worker.min.mjs` from `/public`:
+```tsx
+'use client';
+import '@hieudev89/pdf-layered-viewer/styles.css';
+import { PdfViewer } from '@hieudev89/pdf-layered-viewer/react';
+
+export function ClientPdf({ url }: { url: string }) {
+  return <PdfViewer source={url} workerSrc="/pdf.worker.min.mjs" />;
+}
+```
+
+---
+
+## Canonical Recipes
+
+### Recipe 1 — Zero-Config Single Page (Tier 1)
+```tsx
+import '@hieudev89/pdf-layered-viewer/styles.css';
+import { PdfViewer } from '@hieudev89/pdf-layered-viewer/react';
+
+export function SimpleReader() {
+  return <PdfViewer source="/sample.pdf" />;
+}
+```
+Defaults: `mode="page"`, `defaultPage={1}`, `scale={1.2}`, all overlay layers enabled, `hiddenOcgIds` empty.
+
+### Recipe 2 — Simple Highlight (no AI metadata required)
+```tsx
+import '@hieudev89/pdf-layered-viewer/styles.css';
+import { PdfViewer } from '@hieudev89/pdf-layered-viewer/react';
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+
+export function HighlightedReader() {
+  return (
+    <PdfViewer
+      source="/sample.pdf"
+      workerSrc={pdfWorkerUrl}
+      highlights={[
+        {
+          id: 'hl-1',
+          page: 1,
+          rects: [[0.1, 0.2, 0.55, 0.235]],
+          color: '#facc15',
+        },
+      ]}
+      visibility={{ popup3d: false, hiddenOcgIds: ['watermark'] }}
+    />
+  );
+}
+```
+
+### Recipe 3 — Virtualized Continuous Scroll (Tier 2)
+```tsx
+import '@hieudev89/pdf-layered-viewer/styles.css';
+import { PdfViewer } from '@hieudev89/pdf-layered-viewer/react';
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+
+export function ContinuousReader() {
+  return (
+    <PdfViewer
+      mode="continuous"
+      source="/sample.pdf"
+      workerSrc={pdfWorkerUrl}
+      overlaysByPage={{
+        1: {
+          highlights: [{ id: 'hl-1', page: 1, rects: [[0.1, 0.2, 0.5, 0.24]] }],
+          popup3dRegions: [
+            { id: 'fig-1', page: 1, normRect: [0.15, 0.4, 0.85, 0.7], title: 'Figure 1' },
+          ],
+        },
+      }}
+      onVisiblePageChange={(page) => console.log('Visible page:', page)}
+    />
+  );
+}
+```
+
+### Recipe 4 — Vanilla JS / TS One-Call Factory (Tier 2 Core)
+```ts
+import '@hieudev89/pdf-layered-viewer/styles.css';
+import { createLayeredPdfViewer } from '@hieudev89/pdf-layered-viewer';
+
+const viewer = await createLayeredPdfViewer('#pdf-host', {
+  source: '/sample.pdf',
+  workerSrc: '/pdf.worker.min.mjs',
+  scale: 1.25,
+});
+
+await viewer.setPage(2);
+viewer.setOverlays({
+  highlights: [{ id: 'h1', page: 2, rects: [[0.1, 0.1, 0.4, 0.13]] }],
+});
+await viewer.setVisibility({ hiddenOcgIds: ['annotations'] });
+await viewer.destroy();
+```
+
+### Recipe 5 — Non-Destructive PDF Export
+```ts
+import { AnnotationExporter } from '@hieudev89/pdf-layered-viewer';
+
+const annotatedBytes = await AnnotationExporter.exportAnnotatedPdf({
+  originalPdfBytes,
+  highlights,
+  notes,
+  inks,
+});
+```
+
+### Recipe 6 — Custom `LayerPlugin` (Tier 3 Power User)
+```ts
+import type { LayerPlugin, PageLayerContext } from '@hieudev89/pdf-layered-viewer';
+
+export class BadgePlugin implements LayerPlugin {
+  readonly id = 'badge-plugin';
+  private el: HTMLDivElement | null = null;
+
+  mount(ctx: PageLayerContext) {
+    this.el = document.createElement('div');
+    this.el.textContent = `Page ${ctx.pageNumber}`;
+    ctx.pageElement.appendChild(this.el);
+  }
+
+  update(ctx: PageLayerContext) {
+    if (this.el) this.el.textContent = `Page ${ctx.pageNumber}`;
+  }
+
+  unmount() {
+    this.el?.remove();
+    this.el = null;
+  }
+}
+```
+
+---
+
+## Core Types
+
+```ts
+export type NormRect = [number, number, number, number]; // [x0, y0, x1, y1] in [0..1] Top-Left CropBox
+export type NormPoint = [number, number]; // [x, y] in [0..1] Top-Left
+
+export interface HighlightItem {
+  id: string;
+  page: number; // 1-indexed
+  rects: NormRect[];
+  conceptId?: string;
+  label?: string;
+  nodeKind?: 'concept' | 'mechanism' | 'claim' | 'case_study' | 'agent';
+  role?: 'defining' | 'example' | 'elaborating' | 'passing';
+  status?: 'proposed' | 'verified';
+  familiarity?: 'unknown' | 'focus' | 'known';
+  color?: string;
+}
+
+export type LayerVisibilityInput = {
+  semanticHighlights?: boolean; // default true
+  stickyNotes?: boolean; // default true
+  inkStrokes?: boolean; // default true
+  popup3d?: boolean; // default true
+  hiddenOcgIds?: Iterable<string>; // default empty
+};
+
+export interface PageOverlayData {
+  highlights?: HighlightItem[];
+  notes?: StickyNoteItem[];
+  inks?: InkStrokeItem[];
+  pageKeywords?: PageKeywordItem[];
+  paragraphGlosses?: ParagraphGlossItem[];
+  popup3dRegions?: Popup3DRegion[];
+  /** @deprecated Use `popup3dRegions` instead. */
+  figures?: Popup3DRegion[];
+}
+```
+
+---
+
+## Anti-Patterns (Avoid These)
+
+| Don't do this | Do this instead |
+| --- | --- |
+| Forget `import '@hieudev89/pdf-layered-viewer/styles.css'` | Import `styles.css` once at app entry so `.textLayer` aligns correctly |
+| Pass `figures` in `PageOverlayPayload` | Use `popup3dRegions` (consistent across single & continuous modes) |
+| Invent dummy `conceptId: ''` and `label: ''` on `HighlightItem` | Omit them — only `id`, `page`, and `rects` are required |
+| Construct `new Set()` inline on every render expecting stable refs | Pass `hiddenOcgIds: string[]` or `Set<string>` — the viewers normalize & stabilize it internally |
+| Inject custom `<mark>` elements into `.textLayer` | Render highlights via `SvgOverlayLayer` or a custom `LayerPlugin` |
+| Omit `workerSrc` in Vite without excluding pre-bundling | Import `pdfjs-dist/build/pdf.worker.min.mjs?url` and pass `workerSrc` |
+| Forget `viewer.destroy()` when using `createLayeredPdfViewer` | Always call `await viewer.destroy()` on teardown to release PDF.js workers |

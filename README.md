@@ -6,21 +6,24 @@
 
 Framework-agnostic and React-ready layered PDF viewer built directly on `pdfjs-dist`, featuring zero-drift `[0..1]` normalized SVG overlays, Optional Content Groups (OCG) toggling, isolated 2.5D figure pop-ups, and non-destructive `pdf-lib` annotation export.
 
+> **Using an AI coding assistant?** Share [`llms.txt`](./llms.txt) or [`llms-full.txt`](./llms-full.txt) for concise, copy-paste-ready API recipes.
+
 ## Architecture Overview
 
 ![@hieudev89/pdf-layered-viewer multi-layer architecture](https://raw.githubusercontent.com/dtmhdev89/pdf-layered-viewer/develop/docs/architecture.svg)
 
 ## Features
 
+- **Progressive 3-tier API:** start in 1 line (`<PdfViewer source="/doc.pdf" />`), scale up to unified continuous/page controls or `createLayeredPdfViewer()`, or drop down to individual `LayerPlugin` classes.
 - **Layered architecture**
   - **Layer 0:** HiDPI base canvas rendered with `pdfjs-dist`
   - **Layer 1:** Native selectable `TextLayer` synchronized via `--scale-factor`
   - **Layer 2+:** Extensible `LayerPlugin` overlays (`SvgOverlayLayer`, `Popup3DLayer`, or your own custom plugins)
 - **Zero-drift `[0..1]` coordinate system** (`CoordinateMapper`) normalized relative to the PDF CropBox across 50%–400% zoom, DPR changes, and window resizes.
-- **Interactive overlays** (`SvgOverlayLayer`): semantic highlights (`minimal`, `clean`, `full`), keyword underlines, paragraph comprehension markers with topic-sentence spotlights, draggable sticky notes, freehand ink strokes, marquee 3D selection, and search highlights.
+- **Interactive overlays** (`SvgOverlayLayer`): highlights (`minimal`, `clean`, `full`), keyword underlines, paragraph comprehension markers with topic-sentence spotlights, draggable sticky notes, freehand ink strokes, marquee 3D selection, and search highlights.
 - **2.5D pop-up figures** (`Popup3DLayer`) cropped directly from the rendered page canvas.
 - **Non-destructive PDF export** (`AnnotationExporter`) using `pdf-lib`.
-- **React adapters** (`@hieudev89/pdf-layered-viewer/react`): single-page `LayeredPdfViewer` and virtualized `ContinuousPdfViewer`.
+- **Official baseline CSS** (`@hieudev89/pdf-layered-viewer/styles.css`) for crisp `.textLayer` alignment.
 - **Localization-ready:** English defaults with optional `ViewerLabels` overrides.
 
 ## Installation
@@ -30,6 +33,12 @@ npm install @hieudev89/pdf-layered-viewer
 ```
 
 `pdfjs-dist` and `pdf-lib` are included as dependencies. `react` and `react-dom` (`>=18.0.0`) are optional peer dependencies required only when importing `@hieudev89/pdf-layered-viewer/react`.
+
+Import the baseline stylesheet once at your app entry point:
+
+```ts
+import '@hieudev89/pdf-layered-viewer/styles.css';
+```
 
 ## Worker Configuration (Important for Bundlers)
 
@@ -57,79 +66,93 @@ export default defineConfig({
 });
 ```
 
-## Quick Start
+### Next.js (App Router)
 
-### React (Single Page)
+Copy `pdf.worker.min.mjs` to `/public` and render inside a `'use client'` component:
 
 ```tsx
-import { useState } from 'react';
-import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-import { LayeredPdfViewer } from '@hieudev89/pdf-layered-viewer/react';
+'use client';
+import '@hieudev89/pdf-layered-viewer/styles.css';
+import { PdfViewer } from '@hieudev89/pdf-layered-viewer/react';
 
-export function PdfPage({ source }: { source: Uint8Array | string }) {
-  const [pageNumber, setPageNumber] = useState(1);
-
-  return (
-    <LayeredPdfViewer
-      source={source}
-      pageNumber={pageNumber}
-      scale={1.25}
-      workerSrc={pdfWorkerUrl}
-      visibility={{
-        semanticHighlights: true,
-        stickyNotes: true,
-        inkStrokes: true,
-        popup3d: true,
-        hiddenOcgIds: new Set(),
-      }}
-      tool="select"
-      onPageTurnRequest={(dir) =>
-        setPageNumber((p) => (dir === 'next' ? p + 1 : Math.max(1, p - 1)))
-      }
-      onDocumentLoaded={({ numPages, ocgLayers, outline }) => {
-        console.log({ numPages, ocgLayers, outline });
-      }}
-    />
-  );
+export function ClientPdf({ url }: { url: string }) {
+  return <PdfViewer source={url} workerSrc="/pdf.worker.min.mjs" />;
 }
 ```
 
-### React (Virtualized Continuous Scroll)
+## Quick Start (3 Tiers)
+
+### Tier 1 — Zero-Config (1 Line)
+
+Everything except `source` is optional (`defaultPage = 1`, `scale = 1.2`, all overlay layers enabled):
+
+```tsx
+import '@hieudev89/pdf-layered-viewer/styles.css';
+import { PdfViewer } from '@hieudev89/pdf-layered-viewer/react';
+
+export function SimplePdf() {
+  return <PdfViewer source="/sample.pdf" />;
+}
+```
+
+*(You can also import `LayeredPdfViewer` directly for single-page mode or `ContinuousPdfViewer` for continuous scroll — all three work with just `source`.)*
+
+### Tier 2 — Unified API & One-Call Factory
+
+#### React (Highlights, Partial Visibility & Continuous Mode)
 
 ```tsx
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-import {
-  ContinuousPdfViewer,
-  type PageOverlayPayload,
-} from '@hieudev89/pdf-layered-viewer/react';
+import '@hieudev89/pdf-layered-viewer/styles.css';
+import { PdfViewer } from '@hieudev89/pdf-layered-viewer/react';
 
-export function ContinuousReader({
-  source,
-  overlaysByPage,
-}: {
-  source: Uint8Array | string;
-  overlaysByPage: Record<number, PageOverlayPayload>;
-}) {
+export function ContinuousReader({ source }: { source: Uint8Array | string }) {
   return (
-    <ContinuousPdfViewer
+    <PdfViewer
+      mode="continuous"
       source={source}
-      scale={1.2}
       workerSrc={pdfWorkerUrl}
-      overlaysByPage={overlaysByPage}
-      visibility={{
-        semanticHighlights: true,
-        stickyNotes: true,
-        inkStrokes: true,
-        popup3d: true,
-        hiddenOcgIds: new Set(),
+      overlaysByPage={{
+        1: {
+          highlights: [
+            { id: 'hl-1', page: 1, rects: [[0.1, 0.2, 0.55, 0.24]], color: '#facc15' },
+          ],
+          popup3dRegions: [
+            { id: 'fig-1', page: 1, normRect: [0.15, 0.4, 0.85, 0.7], title: 'Figure 1' },
+          ],
+        },
       }}
+      visibility={{ popup3d: false, hiddenOcgIds: ['draft-watermark'] }}
       onVisiblePageChange={(page) => console.log('Visible page:', page)}
     />
   );
 }
 ```
 
-### Framework-Agnostic Core
+- `HighlightItem` only requires `{ id, page, rects }` — `conceptId` and `label` are optional.
+- `visibility` is optional and partial; `hiddenOcgIds` accepts `string[]` or `Set<string>`.
+- Use `popup3dRegions` everywhere (`figures` is kept as a `@deprecated` alias on `PageOverlayPayload`).
+
+#### Framework-Agnostic One-Call Factory
+
+```ts
+import '@hieudev89/pdf-layered-viewer/styles.css';
+import { createLayeredPdfViewer } from '@hieudev89/pdf-layered-viewer';
+
+const viewer = await createLayeredPdfViewer('#host', {
+  source: '/sample.pdf',
+  workerSrc: '/pdf.worker.min.mjs',
+});
+
+await viewer.setPage(2);
+viewer.setOverlays({
+  highlights: [{ id: 'hl-1', page: 2, rects: [[0.1, 0.12, 0.45, 0.16]] }],
+});
+await viewer.setVisibility({ hiddenOcgIds: ['annotations'] });
+await viewer.destroy();
+```
+
+### Tier 3 — Power User (Compose Layers Manually)
 
 ```ts
 import {
@@ -167,6 +190,8 @@ const pageView = new LayeredPdfPageView(document.getElementById('host')!, [
 await pageView.render(doc, { pageNumber: 1, scale: 1.5 });
 ```
 
+## Canonical Recipes
+
 ### Export Annotated PDF
 
 ```ts
@@ -185,11 +210,8 @@ const bytes = await AnnotationExporter.exportAnnotatedPdf({
 All built-in tooltips, placeholders, and error prefixes default to English. Override any subset via `labels` (`ViewerLabels`):
 
 ```tsx
-<LayeredPdfViewer
+<PdfViewer
   source={source}
-  pageNumber={1}
-  scale={1.2}
-  visibility={visibility}
   labels={{
     loadErrorPrefix: 'Failed to load PDF:',
     pagePlaceholder: (p) => `Page ${p}`,
@@ -232,6 +254,16 @@ export class CustomBadgeLayer implements LayerPlugin {
   }
 }
 ```
+
+## Common Pitfalls (Anti-Patterns)
+
+| Avoid | Do instead |
+| --- | --- |
+| Skipping `@hieudev89/pdf-layered-viewer/styles.css` | Import it once at your app entry to keep `.textLayer` aligned |
+| Passing `figures` in `overlaysByPage` | Use `popup3dRegions` (consistent across both modes) |
+| Adding dummy `conceptId` / `label` fields | Omit them — only `id`, `page`, and `rects` are required |
+| Injecting `<mark>` tags into `.textLayer` | Render highlights through `SvgOverlayLayer` or a custom `LayerPlugin` |
+| Leaving `createLayeredPdfViewer()` running on unmount | Always call `await viewer.destroy()` to free PDF.js workers |
 
 ## Development
 

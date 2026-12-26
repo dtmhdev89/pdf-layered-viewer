@@ -114,6 +114,20 @@ describe('AnnotationExporter', () => {
     expect(reloaded.getPageCount()).toBe(1);
   });
 
+  it('exports minimal HighlightItem without optional conceptId or label', async () => {
+    const originalBytes = await createSamplePdf(1);
+    const exportedBytes = await AnnotationExporter.exportAnnotatedPdf({
+      originalPdfBytes: originalBytes,
+      highlights: [{ id: 'simple-hl', page: 1, rects: [[0.1, 0.2, 0.5, 0.24]] }],
+      notes: [],
+      inks: [],
+    });
+
+    expect(exportedBytes.byteLength).toBeGreaterThan(originalBytes.byteLength);
+    const reloaded = await PDFDocument.load(exportedBytes);
+    expect(reloaded.getPageCount()).toBe(1);
+  });
+
   it('returns a valid PDF when no annotations are supplied', async () => {
     const originalBytes = await createSamplePdf(1);
     const exportedBytes = await AnnotationExporter.exportAnnotatedPdf({

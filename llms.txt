@@ -1,0 +1,44 @@
+# @hieudev89/pdf-layered-viewer
+
+> Framework-agnostic and React-ready layered PDF viewer built directly on `pdfjs-dist` with zero-drift `[0..1]` CropBox SVG overlays, OCG layer control, 2.5D figure pop-ups, and non-destructive `pdf-lib` export.
+
+## Install
+
+```bash
+npm install @hieudev89/pdf-layered-viewer
+```
+
+`pdfjs-dist` and `pdf-lib` are bundled as dependencies. `react` and `react-dom` (`>=18`) are optional peer dependencies (only needed for `@hieudev89/pdf-layered-viewer/react`).
+
+Always import baseline styles once:
+
+```ts
+import '@hieudev89/pdf-layered-viewer/styles.css';
+```
+
+## Entry Points
+
+- `@hieudev89/pdf-layered-viewer` — Core (`createLayeredPdfViewer`, `LayeredPdfDocument`, `LayeredPdfPageView`, `SvgOverlayLayer`, `Popup3DLayer`, `CoordinateMapper`, `AnnotationExporter`, `normalizeVisibility`)
+- `@hieudev89/pdf-layered-viewer/react` — React adapters (`PdfViewer`, `LayeredPdfViewer`, `ContinuousPdfViewer`)
+- `@hieudev89/pdf-layered-viewer/styles.css` — Required baseline `.textLayer` and overlay CSS
+
+## 3-Tier API
+
+1. **Tier 1 (Zero-Config):** `<PdfViewer source="/sample.pdf" />` or `<LayeredPdfViewer source="/sample.pdf" />`
+2. **Tier 2 (Unified API):** `<PdfViewer mode="page" | "continuous" source={...} visibility={{ popup3d: false, hiddenOcgIds: ['draft'] }} />` or `await createLayeredPdfViewer('#host', { source: '/sample.pdf' })`
+3. **Tier 3 (Power User):** Compose `LayeredPdfDocument`, `LayeredPdfPageView`, `SvgOverlayLayer`, `Popup3DLayer`, and custom `LayerPlugin` instances directly.
+
+## Important Rules for AI / Code Generators
+
+- Prefer `popup3dRegions` (NOT `figures`, which is `@deprecated`).
+- `HighlightItem` only requires `{ id, page, rects }` — `conceptId` and `label` are optional.
+- `visibility` is optional and partial; `hiddenOcgIds` accepts `string[]` or `Set<string>`.
+- Pass explicit `workerSrc` in Vite (`import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'`).
+- Never inject `<mark>` spans into `.textLayer`; render overlays via `LayerPlugin` / SVG layer.
+
+## Documentation
+
+- Full AI Reference: https://raw.githubusercontent.com/dtmhdev89/pdf-layered-viewer/develop/llms-full.txt
+- README: https://raw.githubusercontent.com/dtmhdev89/pdf-layered-viewer/develop/README.md
+- Changelog: https://raw.githubusercontent.com/dtmhdev89/pdf-layered-viewer/develop/CHANGELOG.md
+- Architecture Diagram: https://raw.githubusercontent.com/dtmhdev89/pdf-layered-viewer/develop/docs/architecture.svg

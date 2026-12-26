@@ -61,15 +61,16 @@ export class LayeredPdfDocument {
     }));
   }
 
-  getOptionalContentConfigPromise(hiddenOcgIds: Set<string>): Promise<unknown> | undefined {
+  getOptionalContentConfigPromise(hiddenOcgIds: Iterable<string>): Promise<unknown> | undefined {
     if (!this.optionalContentConfig) return undefined;
+    const hiddenSet = hiddenOcgIds instanceof Set ? hiddenOcgIds : new Set(hiddenOcgIds);
     const groups = this.optionalContentConfig.getGroups() as Record<
       string,
       { name?: string; visible?: boolean }
     > | null;
     if (groups) {
       for (const [id, group] of Object.entries(groups)) {
-        group.visible = !hiddenOcgIds.has(id);
+        group.visible = !hiddenSet.has(id);
       }
     }
     return Promise.resolve(this.optionalContentConfig);

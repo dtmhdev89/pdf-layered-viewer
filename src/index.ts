@@ -1,11 +1,21 @@
 export * from './types.js';
 export * from './coordinates.js';
+export {
+  DEFAULT_VISIBILITY,
+  getHiddenOcgKey,
+  normalizeVisibility,
+} from './visibility.js';
 export { LayeredPdfDocument, type LoadDocumentOptions } from './core/LayeredPdfDocument.js';
 export {
   LayeredPdfPageView,
   type EdgePeelCallbacks,
   type LayeredPageOptions,
 } from './core/LayeredPdfPageView.js';
+export {
+  createLayeredPdfViewer,
+  type CreateLayeredPdfViewerOptions,
+  type LayeredPdfViewerController,
+} from './core/createViewer.js';
 export {
   SvgOverlayLayer,
   DEFAULT_FACET_STYLES,

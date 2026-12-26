@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { LayeredPdfDocument } from '../core/LayeredPdfDocument.js';
 import { LayeredPdfPageView } from '../core/LayeredPdfPageView.js';
 import { Popup3DLayer, type Popup3DCallbacks } from '../layers/Popup3DLayer.js';
@@ -8,7 +8,7 @@ import type {
   HighlightItem,
   InkStrokeItem,
   InteractionTool,
-  LayerVisibilityState,
+  LayerVisibilityInput,
   OcgLayerInfo,
   PageKeywordItem,
   ParagraphGlossItem,
@@ -18,11 +18,18 @@ import type {
   StickyNoteItem,
   ViewerLabels,
 } from '../types.js';
+import { getHiddenOcgKey, normalizeVisibility } from '../visibility.js';
 
 export interface LayeredPdfViewerProps {
+  /** PDF URL string or binary `Uint8Array`. */
   source: Uint8Array | string;
-  pageNumber: number;
-  scale: number;
+  /** Controlled 1-indexed page number. Omit to use internal state starting at `defaultPage`. */
+  pageNumber?: number;
+  /** Initial page number when uncontrolled. @default 1 */
+  defaultPage?: number;
+  /** Zoom scale factor. @default 1.2 */
+  scale?: number;
+  /** Explicit URL to `pdf.worker.min.mjs` (recommended for Vite/Next.js bundlers). */
   workerSrc?: string;
   highlights?: HighlightItem[];
   notes?: StickyNoteItem[];
@@ -32,15 +39,24 @@ export interface LayeredPdfViewerProps {
   activeGlossId?: string | null;
   activeKeywordId?: string | null;
   activeConceptId?: string | null;
+  /** Highlight density mode. @default 'minimal' */
   highlightDensity?: HighlightDensityMode;
   showAllTopicSentences?: boolean;
   popup3dRegions?: Popup3DRegion[];
   searchHighlight?: SearchHighlightTarget | null;
-  visibility: LayerVisibilityState;
+  /**
+   * Optional partial visibility config. Missing flags default to `true`,
+   * and `hiddenOcgIds` accepts `string[]` or `Set<string>`.
+   */
+  visibility?: LayerVisibilityInput;
+  /** Active interaction tool. @default 'select' */
   tool?: InteractionTool;
   callbacks?: SvgOverlayCallbacks & Popup3DCallbacks;
   labels?: ViewerLabels;
+  /** Called when the user turns a page via edge-peel drag. */
   onPageTurnRequest?: (direction: 'next' | 'prev') => void;
+  /** Called when the page changes in uncontrolled mode (or after turn request). */
+  onPageChange?: (pageNumber: number) => void;
   onDocumentLoaded?: (info: {
     numPages: number;
     ocgLayers: OcgLayerInfo[];
@@ -50,12 +66,24 @@ export interface LayeredPdfViewerProps {
 }
 
 /**
- * Thin React adapter over the imperative LayeredPdfPageView & pdfjs-dist engine.
+ * Single-page layered PDF viewer component (thin React adapter over `LayeredPdfPageView`).
+ * Works out of the box with just `source`.
+ *
+ * @example
+ * ```tsx
+ * import '@hieudev89/pdf-layered-viewer/styles.css';
+ * import { LayeredPdfViewer } from '@hieudev89/pdf-layered-viewer/react';
+ *
+ * export function Demo() {
+ *   return <LayeredPdfViewer source="/sample.pdf" />;
+ * }
+ * ```
  */
 export const LayeredPdfViewer: React.FC<LayeredPdfViewerProps> = ({
   source,
   pageNumber,
-  scale,
+  defaultPage = 1,
+  scale = 1.2,
   workerSrc,
   highlights = [],
   notes = [],
@@ -74,19 +102,57 @@ export const LayeredPdfViewer: React.FC<LayeredPdfViewerProps> = ({
   callbacks = {},
   labels,
   onPageTurnRequest,
+  onPageChange,
   onDocumentLoaded,
   className,
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const docRef = useRef<LayeredPdfDocument | null>(null);
+  const numPagesRef = useRef<number>(0);
   const pageViewRef = useRef<LayeredPdfPageView | null>(null);
   const svgLayerRef = useRef<SvgOverlayLayer | null>(null);
   const popupLayerRef = useRef<Popup3DLayer | null>(null);
-  const prevPageRef = useRef<number>(pageNumber);
-  const onTurnRef = useRef(onPageTurnRequest);
-  onTurnRef.current = onPageTurnRequest;
+  const [internalPage, setInternalPage] = useState<number>(Math.max(1, defaultPage));
+  const resolvedPage = pageNumber ?? internalPage;
+  const prevPageRef = useRef<number>(resolvedPage);
   const [docReady, setDocReady] = useState(0);
   const [error, setError] = useState<string | null>(null);
+
+  const onTurnRef = useRef(onPageTurnRequest);
+  onTurnRef.current = onPageTurnRequest;
+  const onPageChangeRef = useRef(onPageChange);
+  onPageChangeRef.current = onPageChange;
+  const onDocLoadedRef = useRef(onDocumentLoaded);
+  onDocLoadedRef.current = onDocumentLoaded;
+  const isControlledPageRef = useRef(pageNumber !== undefined);
+  isControlledPageRef.current = pageNumber !== undefined;
+
+  // Stabilize normalized visibility across inline object/array renders
+  const semanticHighlights = visibility?.semanticHighlights ?? true;
+  const stickyNotes = visibility?.stickyNotes ?? true;
+  const inkStrokes = visibility?.inkStrokes ?? true;
+  const popup3d = visibility?.popup3d ?? true;
+  const hiddenOcgKey = getHiddenOcgKey(visibility?.hiddenOcgIds);
+
+  const normalizedVisibility = useMemo(
+    () =>
+      normalizeVisibility({
+        semanticHighlights,
+        stickyNotes,
+        inkStrokes,
+        popup3d,
+        hiddenOcgIds: hiddenOcgKey ? hiddenOcgKey.split(',') : [],
+      }),
+    [semanticHighlights, stickyNotes, inkStrokes, popup3d, hiddenOcgKey],
+  );
+
+  // Destroy loaded PDFDocumentProxy when component unmounts
+  useEffect(() => {
+    return () => {
+      void docRef.current?.destroy();
+      docRef.current = null;
+    };
+  }, []);
 
   // Load PDF document when source changes
   useEffect(() => {
@@ -105,9 +171,10 @@ export const LayeredPdfViewer: React.FC<LayeredPdfViewerProps> = ({
         }
         await docRef.current?.destroy();
         docRef.current = doc;
+        numPagesRef.current = doc.numPages;
         const outline = await doc.getOutline();
         if (cancelled) return;
-        onDocumentLoaded?.({
+        onDocLoadedRef.current?.({
           numPages: doc.numPages,
           ocgLayers: doc.getOcgLayers(),
           outline,
@@ -141,7 +208,7 @@ export const LayeredPdfViewer: React.FC<LayeredPdfViewerProps> = ({
         activeConceptId,
         highlightDensity,
         showAllTopicSentences,
-        visibility,
+        visibility: normalizedVisibility,
         tool,
         searchHighlight,
         labels,
@@ -150,19 +217,28 @@ export const LayeredPdfViewer: React.FC<LayeredPdfViewerProps> = ({
     );
     const popupLayer = new Popup3DLayer(
       popup3dRegions,
-      visibility.popup3d,
+      normalizedVisibility.popup3d,
       callbacks,
       labels?.popup3dBadge,
     );
-    const pageView = new LayeredPdfPageView(
-      hostRef.current,
-      [svgLayer, popupLayer],
-      {
-        onPageTurnRequest: (dir) => onTurnRef.current?.(dir),
-        dragNextPageTitle: labels?.dragNextPageTitle,
-        dragPrevPageTitle: labels?.dragPrevPageTitle,
+    const pageView = new LayeredPdfPageView(hostRef.current, [svgLayer, popupLayer], {
+      onPageTurnRequest: (dir) => {
+        if (onTurnRef.current) {
+          onTurnRef.current(dir);
+          return;
+        }
+        if (!isControlledPageRef.current) {
+          setInternalPage((prev) => {
+            const maxPage = Math.max(1, numPagesRef.current);
+            const next = dir === 'next' ? Math.min(maxPage, prev + 1) : Math.max(1, prev - 1);
+            if (next !== prev) onPageChangeRef.current?.(next);
+            return next;
+          });
+        }
       },
-    );
+      dragNextPageTitle: labels?.dragNextPageTitle,
+      dragPrevPageTitle: labels?.dragPrevPageTitle,
+    });
 
     svgLayerRef.current = svgLayer;
     popupLayerRef.current = popupLayer;
@@ -177,31 +253,31 @@ export const LayeredPdfViewer: React.FC<LayeredPdfViewerProps> = ({
   }, []);
 
   // Re-render base canvas & TextLayer when page, scale, doc, or OCG visibility changes
-  const hiddenOcgKey = Array.from(visibility.hiddenOcgIds).sort().join(',');
   useEffect(() => {
     const doc = docRef.current;
     const pageView = pageViewRef.current;
     if (!doc || !pageView || docReady === 0) return;
 
+    const clampedPage = Math.min(Math.max(1, resolvedPage), Math.max(1, doc.numPages));
     const prevPage = prevPageRef.current;
-    prevPageRef.current = pageNumber;
-    if (prevPage !== pageNumber) {
+    prevPageRef.current = clampedPage;
+    if (prevPage !== clampedPage) {
       const snap = pageView.captureSnapshot();
       if (snap) {
-        pageView.playPageTurnAnimation(snap, pageNumber > prevPage ? 'next' : 'prev');
+        pageView.playPageTurnAnimation(snap, clampedPage > prevPage ? 'next' : 'prev');
       }
     }
 
     const timer = window.setTimeout(() => {
       void pageView.render(doc, {
-        pageNumber,
+        pageNumber: clampedPage,
         scale,
-        hiddenOcgIds: visibility.hiddenOcgIds,
+        hiddenOcgIds: normalizedVisibility.hiddenOcgIds,
       });
     }, 45);
 
     return () => window.clearTimeout(timer);
-  }, [docReady, pageNumber, scale, hiddenOcgKey]);
+  }, [docReady, resolvedPage, scale, hiddenOcgKey, normalizedVisibility]);
 
   // Keep imperative plugin callbacks fresh (avoid stale closures after initial mount)
   useEffect(() => {
@@ -221,13 +297,13 @@ export const LayeredPdfViewer: React.FC<LayeredPdfViewerProps> = ({
       activeConceptId,
       highlightDensity,
       showAllTopicSentences,
-      visibility,
+      visibility: normalizedVisibility,
       tool,
       searchHighlight,
       labels,
     });
     popupLayerRef.current?.setBadgeFormatter(labels?.popup3dBadge);
-    popupLayerRef.current?.setState(popup3dRegions, visibility.popup3d);
+    popupLayerRef.current?.setState(popup3dRegions, normalizedVisibility.popup3d);
   }, [
     highlights,
     notes,
@@ -240,7 +316,7 @@ export const LayeredPdfViewer: React.FC<LayeredPdfViewerProps> = ({
     highlightDensity,
     showAllTopicSentences,
     popup3dRegions,
-    visibility,
+    normalizedVisibility,
     tool,
     searchHighlight,
     labels,

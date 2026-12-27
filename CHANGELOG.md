@@ -5,6 +5,15 @@ All notable changes to `pdf-layered-viewer` (formerly `@hieudev89/pdf-layered-vi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.1] - 2026-12-27
+
+### Added
+- **API stability & packaging gates** (Go-style backwards-compatibility workflow):
+  - `publint` (`npm run check:pkg`) and `@arethetypeswrong/cli` (`npm run check:types-pkg`, `--profile esm-only --exclude-entrypoints ./styles.css`).
+  - `@microsoft/api-extractor` baseline report (`etc/pdf-layered-viewer.api.md`) with `npm run api:check` and `npm run api:update`.
+  - Type-contract test suite (`src/public-api.test.ts`) using Vitest `expectTypeOf`.
+- Wired all three checks into `prepublishOnly`, `.github/workflows/ci.yml`, and `.github/workflows/publish.yml`.
+
 ## [0.3.0] - 2026-12-27
 
 ### Added

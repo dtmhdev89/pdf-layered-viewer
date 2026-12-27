@@ -306,7 +306,12 @@ npm install
 npm run typecheck
 npm test
 npm run build
+npm run check:pkg
+npm run check:types-pkg
+npm run api:check
 ```
+
+Public API changes are tracked in [`etc/pdf-layered-viewer.api.md`](./etc/pdf-layered-viewer.api.md) (update intentionally via `npm run api:update`). We follow an additive, expand-and-contract compatibility policy — deprecated aliases stay supported until the next major release.
 
 Tests live alongside source files (`src/**/*.test.ts`). See [CHANGELOG.md](./CHANGELOG.md) for release notes.
 

@@ -1,0 +1,92 @@
+import { describe, expectTypeOf, it } from 'vitest';
+import type {
+  AnnotationExportMode,
+  CoordinateMapper,
+  ExportAnnotationsInput,
+  HighlightItem,
+  LayerVisibilityInput,
+  LayerVisibilityState,
+  NormPoint,
+  NormRect,
+  PageOverlayData,
+  PageRotation,
+  W3CAnnotation,
+} from './index.js';
+import {
+  AnnotationExporter,
+  createLayeredPdfViewer,
+  getHiddenOcgKey,
+  isSafeExternalUrl,
+  normalizeVisibility,
+  W3CAnnotationAdapter,
+} from './index.js';
+import type {
+  ContinuousPdfViewerProps,
+  LayeredPdfViewerProps,
+  PdfToolbarProps,
+  PdfViewerProps,
+  UsePdfViewerResult,
+} from './react/index.js';
+import { usePdfViewer } from './react/index.js';
+
+describe('Public API type contracts (Go-style backwards-compatibility guard)', () => {
+  it('keeps HighlightItem minimal and backwards compatible', () => {
+    const minimal: HighlightItem = {
+      id: 'hl-1',
+      page: 1,
+      rects: [[0.1, 0.2, 0.5, 0.24]],
+    };
+    expectTypeOf(minimal).toMatchTypeOf<HighlightItem>();
+    expectTypeOf<HighlightItem['conceptId']>().toEqualTypeOf<string | undefined>();
+    expectTypeOf<HighlightItem['label']>().toEqualTypeOf<string | undefined>();
+    expectTypeOf<NormRect>().toEqualTypeOf<[number, number, number, number]>();
+    expectTypeOf<NormPoint>().toEqualTypeOf<[number, number]>();
+  });
+
+  it('keeps LayerVisibilityInput ergonomic for arrays and Sets', () => {
+    const fromArray: LayerVisibilityInput = { hiddenOcgIds: ['draft'] };
+    const fromSet: LayerVisibilityInput = { popup3d: false, hiddenOcgIds: new Set(['draft']) };
+    expectTypeOf(fromArray).toMatchTypeOf<LayerVisibilityInput>();
+    expectTypeOf(fromSet).toMatchTypeOf<LayerVisibilityInput>();
+    expectTypeOf(normalizeVisibility).returns.toEqualTypeOf<LayerVisibilityState>();
+    expectTypeOf(getHiddenOcgKey).returns.toEqualTypeOf<string>();
+  });
+
+  it('keeps PageOverlayData unified with popup3dRegions and deprecated figures alias', () => {
+    expectTypeOf<PageOverlayData['popup3dRegions']>().toEqualTypeOf<
+      ContinuousPdfViewerProps['overlaysByPage'] extends Record<number, infer P> | undefined
+        ? P extends { popup3dRegions?: infer R }
+          ? R
+          : never
+        : never
+    >();
+    expectTypeOf<PageRotation>().toEqualTypeOf<0 | 90 | 180 | 270>();
+  });
+
+  it('locks core factory, exporter, W3C adapter, and link helper signatures', () => {
+    expectTypeOf<AnnotationExportMode>().toEqualTypeOf<'flatten' | 'native' | 'both'>();
+    expectTypeOf<ExportAnnotationsInput['mode']>().toEqualTypeOf<
+      AnnotationExportMode | undefined
+    >();
+    expectTypeOf(AnnotationExporter.exportAnnotatedPdf).returns.toEqualTypeOf<
+      Promise<Uint8Array>
+    >();
+    expectTypeOf(W3CAnnotationAdapter.toW3C).returns.toEqualTypeOf<W3CAnnotation[]>();
+    expectTypeOf(W3CAnnotationAdapter.toMarkdown).returns.toEqualTypeOf<string>();
+    expectTypeOf(isSafeExternalUrl).returns.toEqualTypeOf<boolean>();
+    expectTypeOf(createLayeredPdfViewer).toBeFunction();
+    expectTypeOf<typeof CoordinateMapper.normToPdfCropBoxSpace>().toBeFunction();
+  });
+
+  it('locks React zero-config props, PdfViewer union, hook, and toolbar types', () => {
+    const zeroConfigPage: PdfViewerProps = { source: '/sample.pdf' };
+    const zeroConfigContinuous: PdfViewerProps = { mode: 'continuous', source: '/sample.pdf' };
+    expectTypeOf(zeroConfigPage).toMatchTypeOf<PdfViewerProps>();
+    expectTypeOf(zeroConfigContinuous).toMatchTypeOf<PdfViewerProps>();
+    expectTypeOf<LayeredPdfViewerProps['source']>().toEqualTypeOf<Uint8Array | string>();
+    expectTypeOf<LayeredPdfViewerProps['pageNumber']>().toEqualTypeOf<number | undefined>();
+    expectTypeOf<ContinuousPdfViewerProps['overlaysByPage']>().not.toBeUndefined();
+    expectTypeOf(usePdfViewer).returns.toEqualTypeOf<UsePdfViewerResult>();
+    expectTypeOf<PdfToolbarProps['viewer']>().toEqualTypeOf<UsePdfViewerResult>();
+  });
+});

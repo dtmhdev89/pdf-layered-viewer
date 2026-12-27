@@ -24,6 +24,9 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - run: npm run check:pkg
+      - run: npm run check:types-pkg
+      - run: npm run api:check
       - name: Verify tag matches package.json version
         run: |
           TAG_VER="${GITHUB_REF_NAME#v}"

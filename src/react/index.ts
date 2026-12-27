@@ -6,3 +6,9 @@ export {
   type PageDimensions,
   type PageOverlayPayload,
 } from './ContinuousPdfViewer.js';
+export {
+  usePdfViewer,
+  type UsePdfViewerOptions,
+  type UsePdfViewerResult,
+} from './usePdfViewer.js';
+export { PdfToolbar, type PdfToolbarProps } from './PdfToolbar.js';

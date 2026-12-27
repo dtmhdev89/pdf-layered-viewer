@@ -46,7 +46,10 @@ Use this guide whenever integrating or modifying code that imports `pdf-layered-
 - **Consistent overlay field name:** always use `popup3dRegions` (NOT `figures`, which is `@deprecated`).
 - **Visibility props:** `visibility` is optional and partial; `hiddenOcgIds` accepts any `Iterable<string>` (`string[]` or `Set<string>`). Do NOT recreate dummy `Set` wrappers just to satisfy types.
 - **Never mutate `.textLayer`:** do not insert `<mark>` elements into `.textLayer`; render overlays via `SvgOverlayLayer` or a custom `LayerPlugin`.
-- **Non-destructive export:** use `AnnotationExporter.exportAnnotatedPdf({ originalPdfBytes, highlights, notes, inks, fontBytes?, fontkit? })`. It respects each page's `CropBox` and rotation and sanitizes WinAnsi text when no custom Unicode font is provided.
+- **Non-destructive export:** use `AnnotationExporter.exportAnnotatedPdf({ originalPdfBytes, highlights, notes, inks, mode?: 'flatten' | 'native' | 'both', author?, fontBytes?, fontkit? })`. It respects each page's `CropBox` and rotation, writes editable ISO 32000 `/Highlight`, `/Text`, and `/Ink` annotations in `'native'`/`'both'` mode, and sanitizes WinAnsi text when no custom Unicode font is provided.
+- **Interoperability:** use `W3CAnnotationAdapter.toW3C()`, `fromW3C()`, and `toMarkdown()` for W3C Web Annotation JSON-LD (`TextQuoteSelector`) and Obsidian/Notion Markdown exports.
+- **React helpers:** use `usePdfViewer()` and optional `<PdfToolbar viewer={viewer} />` from `pdf-layered-viewer/react`.
+- **Clickable PDF links:** mount `LinkLayer` (protocol-sanitized external URLs + internal page navigation) as a sibling `LayerPlugin` outside `.textLayer`.
 - **Advanced `LayeredPdfDocument.load()` options:** supports `password`, `onPassword`, `cMapUrl`, `cMapPacked`, `standardFontDataUrl`, `httpHeaders`, `withCredentials`, and `onProgress`.
 
 ## Common Pitfalls

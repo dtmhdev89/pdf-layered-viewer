@@ -23,7 +23,9 @@ Framework-agnostic and React-ready layered PDF viewer built directly on `pdfjs-d
 - **Interactive overlays** (`SvgOverlayLayer`): highlights (`minimal`, `clean`, `full`), keyword underlines, paragraph comprehension markers with topic-sentence spotlights, draggable sticky notes, freehand ink strokes, marquee 3D selection, and search highlights.
 - **Lazy 2.5D pop-up figures** (`Popup3DLayer`) cropped from the rendered page canvas on first hover/click.
 - **Production PDF loading** (`LayeredPdfDocument.load`): supports `password`/`onPassword`, `cMapUrl`/`cMapPacked`, `standardFontDataUrl`, `httpHeaders`, `withCredentials`, `onProgress`, and `getPageDimensions()`.
-- **Non-destructive PDF export** (`AnnotationExporter`) using `pdf-lib` with `CropBox` + rotation fidelity and Unicode-safe text handling (`sanitizeWinAnsiText` fallback or optional custom `fontBytes` + `fontkit`).
+- **Non-destructive PDF, W3C & Markdown export:** `AnnotationExporter` supports `'flatten'`, editable ISO 32000 `'native'` (`/Highlight`, `/Text`, `/Ink`), and `'both'` with `CropBox` + rotation fidelity and Unicode-safe text handling (`sanitizeWinAnsiText` or custom `fontBytes` + `fontkit`). `W3CAnnotationAdapter` converts bidirectionally to W3C Web Annotation JSON-LD (`TextQuoteSelector`) and exports Obsidian/Notion-ready Markdown.
+- **Headless React hook & optional toolbar:** `usePdfViewer()` + `<PdfToolbar />` wire pagination, zoom, tools, and OCG toggles in a few lines.
+- **Optional `LinkLayer` plugin:** clickable internal PDF links and protocol-sanitized external URLs (`http:`, `https:`, `mailto:`) outside `.textLayer`.
 - **Official baseline CSS** (`pdf-layered-viewer/styles.css`) for crisp `.textLayer` alignment.
 - **Localization-ready:** English defaults with optional `ViewerLabels` overrides.
 
@@ -193,17 +195,48 @@ await pageView.render(doc, { pageNumber: 1, scale: 1.5 });
 
 ## Canonical Recipes
 
-### Export Annotated PDF
+### Export Annotated PDF, W3C JSON-LD & Markdown
 
 ```ts
-import { AnnotationExporter } from 'pdf-layered-viewer';
+import { AnnotationExporter, W3CAnnotationAdapter } from 'pdf-layered-viewer';
 
+// 'flatten' (default) | 'native' (editable ISO 32000 annots) | 'both'
 const bytes = await AnnotationExporter.exportAnnotatedPdf({
   originalPdfBytes,
   highlights,
   notes,
   inks,
+  mode: 'native',
+  author: 'Reader',
 });
+
+// W3C Web Annotation JSON-LD + Obsidian/Notion Markdown
+const w3c = W3CAnnotationAdapter.toW3C({ source: 'paper.pdf', highlights, notes });
+const markdown = W3CAnnotationAdapter.toMarkdown({ title: 'Paper Notes', highlights, notes });
+```
+
+### Headless Hook + Optional Toolbar
+
+```tsx
+import { PdfViewer, PdfToolbar, usePdfViewer } from 'pdf-layered-viewer/react';
+
+export function QuickReader({ source }: { source: string }) {
+  const viewer = usePdfViewer();
+  return (
+    <>
+      <PdfToolbar viewer={viewer} />
+      <PdfViewer
+        source={source}
+        pageNumber={viewer.pageNumber}
+        scale={viewer.scale}
+        tool={viewer.tool}
+        visibility={viewer.visibility}
+        onPageTurnRequest={viewer.handlePageTurnRequest}
+        onDocumentLoaded={viewer.onDocumentLoaded}
+      />
+    </>
+  );
+}
 ```
 
 ### Localization (`labels`)

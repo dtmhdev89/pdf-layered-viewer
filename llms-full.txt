@@ -33,8 +33,10 @@ import 'pdf-layered-viewer/styles.css';
 - `LayeredPdfPageView` — Imperative page renderer (HiDPI base canvas, optional `rotation`, native `TextLayer`, edge-peel zones, 2.5D turn animation, `LayerPlugin[]` lifecycle)
 - `SvgOverlayLayer` — Vector overlay plugin (highlights, keywords, paragraph glosses, topic sentences, draggable sticky notes, ink strokes, marquee 3D, search highlights)
 - `Popup3DLayer` — Isolated 2.5D figure pop-up plugin lazily cropped from the rendered canvas on hover/click
+- `LinkLayer` — Optional standalone plugin for clickable internal page links and sanitized external URLs (`isSafeExternalUrl`)
 - `CoordinateMapper` — `[0..1]` Top-Left CropBox coordinate conversions with rotation (`clamp01`, `clampNormRect`, `normalizeRotation`, `rotateNormPoint`, `unrotateNormPoint`, `rotateNormRect`, `unrotateNormRect`, `topLeftPointsToNorm`, `pdfUserSpaceToNorm`, `normToPdfUserSpace`, `normToPdfCropBoxSpace`, `normPointToPdfUserSpace`, `normPointToPdfCropBoxSpace`, `normToViewportPixels`, `clientPointToNorm`)
-- `AnnotationExporter` — Non-destructive `pdf-lib` exporter honoring `CropBox` + rotation (`exportAnnotatedPdf`, optional `fontBytes` + `fontkit`), plus `sanitizeWinAnsiText`
+- `AnnotationExporter` — Non-destructive `pdf-lib` exporter with `mode: 'flatten' | 'native' | 'both'`, ISO 32000 `/Highlight`/`/Text`/`/Ink` annotations, `CropBox` + rotation fidelity, optional `fontBytes` + `fontkit`, and `sanitizeWinAnsiText`
+- `W3CAnnotationAdapter` — Bidirectional W3C Web Annotation JSON-LD (`toW3C`, `fromW3C`) with `TextQuoteSelector` plus Obsidian/Notion-ready Markdown export (`toMarkdown`)
 - `normalizeVisibility`, `getHiddenOcgKey`, `DEFAULT_VISIBILITY`
 - `DEFAULT_FACET_STYLES`, `resolveFacetStyle`, `extractSelectionNormRects`, `rectOverlapRatio`, `rectsOverlapList`
 
@@ -42,6 +44,8 @@ import 'pdf-layered-viewer/styles.css';
 - `PdfViewer` — Unified React component (`mode?: 'page' | 'continuous'`, defaults to `'page'`)
 - `LayeredPdfViewer` — Single-page React viewer (uncontrolled or controlled)
 - `ContinuousPdfViewer` — Virtualized continuous vertical scroll React viewer
+- `usePdfViewer` — Headless hook for page, zoom, tool, visibility/OCG, and outline state
+- `PdfToolbar` — Optional accessible toolbar component paired with `usePdfViewer()`
 
 ### `pdf-layered-viewer/styles.css`
 - Baseline CSS for `.cr-pdf-page`, `.cr-pdf-canvas`, `.cr-pdf-text-layer`, `.cr-pdf-svg-layer`, `.cr-pdf-popup3d-layer`, `.cr-pdf-notes-layer`.
@@ -163,18 +167,35 @@ await viewer.setVisibility({ hiddenOcgIds: ['annotations'] });
 await viewer.destroy();
 ```
 
-### Recipe 5 — Non-Destructive PDF Export
+### Recipe 5 — Non-Destructive PDF, W3C JSON-LD & Markdown Export
 ```ts
-import { AnnotationExporter } from 'pdf-layered-viewer';
+import { AnnotationExporter, W3CAnnotationAdapter } from 'pdf-layered-viewer';
 
+// Editable native ISO 32000 PDF annotations (Acrobat, Preview, Zotero)
 const annotatedBytes = await AnnotationExporter.exportAnnotatedPdf({
   originalPdfBytes,
   highlights,
   notes,
   inks,
-  // Optional: embed custom Unicode font (e.g. Noto Sans + @pdf-lib/fontkit)
-  // fontBytes,
-  // fontkit,
+  mode: 'native', // 'flatten' | 'native' | 'both'
+  author: 'Reader',
+});
+
+// W3C Web Annotation JSON-LD (with optional TextQuoteSelector)
+const w3c = W3CAnnotationAdapter.toW3C({
+  source: 'paper.pdf',
+  highlights,
+  notes,
+  glosses,
+});
+const restored = W3CAnnotationAdapter.fromW3C(w3c);
+
+// Markdown for Obsidian / Notion / Logseq
+const markdown = W3CAnnotationAdapter.toMarkdown({
+  title: 'Paper Notes',
+  highlights,
+  notes,
+  glosses,
 });
 ```
 

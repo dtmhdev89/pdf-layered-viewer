@@ -18,14 +18,14 @@ import 'pdf-layered-viewer/styles.css';
 
 ## Entry Points
 
-- `pdf-layered-viewer` — Core (`createLayeredPdfViewer`, `LayeredPdfDocument`, `LayeredPdfPageView`, `SvgOverlayLayer`, `Popup3DLayer`, `CoordinateMapper`, `AnnotationExporter`, `normalizeVisibility`)
-- `pdf-layered-viewer/react` — React adapters (`PdfViewer`, `LayeredPdfViewer`, `ContinuousPdfViewer`)
+- `pdf-layered-viewer` — Core (`createLayeredPdfViewer`, `LayeredPdfDocument`, `LayeredPdfPageView`, `SvgOverlayLayer`, `Popup3DLayer`, `LinkLayer`, `CoordinateMapper`, `AnnotationExporter`, `W3CAnnotationAdapter`, `normalizeVisibility`)
+- `pdf-layered-viewer/react` — React adapters (`PdfViewer`, `LayeredPdfViewer`, `ContinuousPdfViewer`, `usePdfViewer`, `PdfToolbar`)
 - `pdf-layered-viewer/styles.css` — Required baseline `.textLayer` and overlay CSS
 
 ## 3-Tier API
 
 1. **Tier 1 (Zero-Config):** `<PdfViewer source="/sample.pdf" />` or `<LayeredPdfViewer source="/sample.pdf" />`
-2. **Tier 2 (Unified API):** `<PdfViewer mode="page" | "continuous" source={...} visibility={{ popup3d: false, hiddenOcgIds: ['draft'] }} />` or `await createLayeredPdfViewer('#host', { source: '/sample.pdf' })`
+2. **Tier 2 (Unified API):** `<PdfViewer mode="page" | "continuous" />`, `usePdfViewer()` + `<PdfToolbar />`, or `await createLayeredPdfViewer('#host', { source: '/sample.pdf' })`
 3. **Tier 3 (Power User):** Compose `LayeredPdfDocument`, `LayeredPdfPageView`, `SvgOverlayLayer`, `Popup3DLayer`, and custom `LayerPlugin` instances directly.
 
 ## Important Rules for AI / Code Generators

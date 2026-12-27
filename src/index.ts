@@ -32,7 +32,26 @@ export {
 } from './layers/SvgOverlayLayer.js';
 export { Popup3DLayer, type Popup3DCallbacks } from './layers/Popup3DLayer.js';
 export {
+  LinkLayer,
+  isSafeExternalUrl,
+  type LinkLayerOptions,
+  type PdfLinkAnnotation,
+} from './layers/LinkLayer.js';
+export {
   AnnotationExporter,
   sanitizeWinAnsiText,
+  type AnnotationExportMode,
   type ExportAnnotationsInput,
 } from './export/AnnotationExporter.js';
+export {
+  W3CAnnotationAdapter,
+  W3C_ANNOTATION_CONTEXT,
+  type MarkdownExportInput,
+  type W3CAnnotation,
+  type W3CAnnotationBody,
+  type W3CExportInput,
+  type W3CFragmentSelector,
+  type W3CPdfRectsSelector,
+  type W3CSelector,
+  type W3CTextQuoteSelector,
+} from './export/W3CAnnotationAdapter.js';

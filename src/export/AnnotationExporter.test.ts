@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { degrees, PDFDocument } from 'pdf-lib';
+import { degrees, PDFArray, PDFDict, PDFDocument, PDFName } from 'pdf-lib';
 import { AnnotationExporter, sanitizeWinAnsiText } from './AnnotationExporter.js';
 
 async function createSamplePdf(pageCount = 1): Promise<Uint8Array> {
@@ -171,5 +171,92 @@ describe('AnnotationExporter', () => {
     expect(exportedBytes.byteLength).toBeGreaterThan(originalBytes.byteLength);
     const reloaded = await PDFDocument.load(exportedBytes);
     expect(reloaded.getPageCount()).toBe(1);
+  });
+
+  it('embeds editable ISO 32000 native PDF annotations (/Highlight, /Text, /Ink) in native mode', async () => {
+    const originalBytes = await createSamplePdf(1);
+    const exportedBytes = await AnnotationExporter.exportAnnotatedPdf({
+      originalPdfBytes: originalBytes,
+      mode: 'native',
+      author: 'Reviewer',
+      highlights: [
+        {
+          id: 'hl-native',
+          page: 1,
+          rects: [
+            [0.1, 0.2, 0.5, 0.24],
+            [0.1, 0.25, 0.4, 0.29],
+          ],
+          label: 'Important definition',
+          color: '#facc15',
+        },
+      ],
+      notes: [
+        {
+          id: 'note-native',
+          page: 1,
+          position: [0.6, 0.3],
+          text: 'Double-check this claim',
+          createdAt: '2026-12-27T00:00:00Z',
+        },
+      ],
+      inks: [
+        {
+          id: 'ink-native',
+          page: 1,
+          points: [
+            [0.2, 0.5],
+            [0.3, 0.55],
+            [0.4, 0.52],
+          ],
+          color: '#ef4444',
+        },
+      ],
+    });
+
+    const reloaded = await PDFDocument.load(exportedBytes);
+    const page = reloaded.getPages()[0];
+    const annots = page.node.lookup(PDFName.of('Annots'), PDFArray);
+    expect(annots.size()).toBe(3);
+
+    const subtypes = [0, 1, 2].map((i) => {
+      const dict = annots.lookup(i, PDFDict);
+      return dict.get(PDFName.of('Subtype'))?.toString();
+    });
+    expect(subtypes).toEqual(['/Highlight', '/Ink', '/Text']);
+
+    const hlDict = annots.lookup(0, PDFDict);
+    const quadPoints = hlDict.lookup(PDFName.of('QuadPoints'), PDFArray);
+    expect(quadPoints.size()).toBe(16); // 2 rects * 8 coordinates
+    expect(hlDict.get(PDFName.of('T'))?.toString()).toContain('Reviewer');
+    expect(hlDict.get(PDFName.of('Contents'))?.toString()).toContain('Important definition');
+
+    const inkDict = annots.lookup(1, PDFDict);
+    const inkList = inkDict.lookup(PDFName.of('InkList'), PDFArray);
+    expect(inkList.size()).toBe(1);
+    expect(inkList.lookup(0, PDFArray).size()).toBe(6); // 3 points * 2 coordinates
+  });
+
+  it('supports mode="both" embedding native annotations alongside flattened visuals', async () => {
+    const originalBytes = await createSamplePdf(1);
+    const nativeOnly = await AnnotationExporter.exportAnnotatedPdf({
+      originalPdfBytes: originalBytes,
+      mode: 'native',
+      highlights: [{ id: 'h1', page: 1, rects: [[0.1, 0.1, 0.5, 0.15]] }],
+      notes: [],
+      inks: [],
+    });
+    const bothBytes = await AnnotationExporter.exportAnnotatedPdf({
+      originalPdfBytes: originalBytes,
+      mode: 'both',
+      highlights: [{ id: 'h1', page: 1, rects: [[0.1, 0.1, 0.5, 0.15]] }],
+      notes: [],
+      inks: [],
+    });
+
+    expect(bothBytes.byteLength).toBeGreaterThan(nativeOnly.byteLength);
+    const reloaded = await PDFDocument.load(bothBytes);
+    const annots = reloaded.getPages()[0].node.lookup(PDFName.of('Annots'), PDFArray);
+    expect(annots.size()).toBe(1);
   });
 });

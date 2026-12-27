@@ -5,6 +5,14 @@ All notable changes to `pdf-layered-viewer` (formerly `@hieudev89/pdf-layered-vi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-27
+
+### Added
+- **Native PDF Annotations Export** (`mode: 'flatten' | 'native' | 'both'`, optional `author`): `AnnotationExporter` now writes editable ISO 32000 `/Highlight` (with `QuadPoints`), `/Text` sticky note, and `/Ink` annotation dictionaries honoring `CropBox` offsets and clockwise rotation.
+- **W3C Web Annotation JSON-LD & Markdown Adapter** (`W3CAnnotationAdapter.toW3C`, `fromW3C`, `toMarkdown`): bidirectional conversion with `TextQuoteSelector`, media-fragment `FragmentSelector`, lossless `PdfNormRectsSelector`, and Obsidian/Notion-ready Markdown export.
+- **`LinkLayer` plugin** (`src/layers/LinkLayer.ts` + `isSafeExternalUrl`): optional standalone `LayerPlugin` for clickable internal PDF page links and sanitized external URLs (`http:`, `https:`, `mailto:`) without mutating `.textLayer`.
+- **Headless `usePdfViewer()` hook & optional `<PdfToolbar />`** in `pdf-layered-viewer/react`.
+
 ## [0.2.1] - 2026-12-27
 
 ### Changed

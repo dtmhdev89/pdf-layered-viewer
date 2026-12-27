@@ -71,8 +71,8 @@ export interface LayeredPdfViewerProps {
  *
  * @example
  * ```tsx
- * import '@hieudev89/pdf-layered-viewer/styles.css';
- * import { LayeredPdfViewer } from '@hieudev89/pdf-layered-viewer/react';
+ * import 'pdf-layered-viewer/styles.css';
+ * import { LayeredPdfViewer } from 'pdf-layered-viewer/react';
  *
  * export function Demo() {
  *   return <LayeredPdfViewer source="/sample.pdf" />;

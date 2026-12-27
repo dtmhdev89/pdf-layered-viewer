@@ -17,8 +17,8 @@ export type PdfViewerProps =
  *
  * @example
  * ```tsx
- * import '@hieudev89/pdf-layered-viewer/styles.css';
- * import { PdfViewer } from '@hieudev89/pdf-layered-viewer/react';
+ * import 'pdf-layered-viewer/styles.css';
+ * import { PdfViewer } from 'pdf-layered-viewer/react';
  *
  * // Single page (default)
  * <PdfViewer source="/sample.pdf" />

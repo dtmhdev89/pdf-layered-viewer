@@ -1,6 +1,6 @@
-# @hieudev89/pdf-layered-viewer
+# pdf-layered-viewer
 
-[![npm version](https://img.shields.io/npm/v/@hieudev89/pdf-layered-viewer)](https://www.npmjs.com/package/@hieudev89/pdf-layered-viewer)
+[![npm version](https://img.shields.io/npm/v/pdf-layered-viewer)](https://www.npmjs.com/package/pdf-layered-viewer)
 [![CI](https://github.com/dtmhdev89/pdf-layered-viewer/actions/workflows/ci.yml/badge.svg)](https://github.com/dtmhdev89/pdf-layered-viewer/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](./LICENSE)
 
@@ -10,7 +10,7 @@ Framework-agnostic and React-ready layered PDF viewer built directly on `pdfjs-d
 
 ## Architecture Overview
 
-![@hieudev89/pdf-layered-viewer multi-layer architecture](https://raw.githubusercontent.com/dtmhdev89/pdf-layered-viewer/develop/docs/architecture.svg)
+![pdf-layered-viewer multi-layer architecture](https://raw.githubusercontent.com/dtmhdev89/pdf-layered-viewer/develop/docs/architecture.svg)
 
 ## Features
 
@@ -24,21 +24,21 @@ Framework-agnostic and React-ready layered PDF viewer built directly on `pdfjs-d
 - **Lazy 2.5D pop-up figures** (`Popup3DLayer`) cropped from the rendered page canvas on first hover/click.
 - **Production PDF loading** (`LayeredPdfDocument.load`): supports `password`/`onPassword`, `cMapUrl`/`cMapPacked`, `standardFontDataUrl`, `httpHeaders`, `withCredentials`, `onProgress`, and `getPageDimensions()`.
 - **Non-destructive PDF export** (`AnnotationExporter`) using `pdf-lib` with `CropBox` + rotation fidelity and Unicode-safe text handling (`sanitizeWinAnsiText` fallback or optional custom `fontBytes` + `fontkit`).
-- **Official baseline CSS** (`@hieudev89/pdf-layered-viewer/styles.css`) for crisp `.textLayer` alignment.
+- **Official baseline CSS** (`pdf-layered-viewer/styles.css`) for crisp `.textLayer` alignment.
 - **Localization-ready:** English defaults with optional `ViewerLabels` overrides.
 
 ## Installation
 
 ```bash
-npm install @hieudev89/pdf-layered-viewer
+npm install pdf-layered-viewer
 ```
 
-`pdfjs-dist` and `pdf-lib` are included as dependencies. `react` and `react-dom` (`>=18.0.0`) are optional peer dependencies required only when importing `@hieudev89/pdf-layered-viewer/react`.
+`pdfjs-dist` and `pdf-lib` are included as dependencies. `react` and `react-dom` (`>=18.0.0`) are optional peer dependencies required only when importing `pdf-layered-viewer/react`.
 
 Import the baseline stylesheet once at your app entry point:
 
 ```ts
-import '@hieudev89/pdf-layered-viewer/styles.css';
+import 'pdf-layered-viewer/styles.css';
 ```
 
 ## Worker Configuration (Important for Bundlers)
@@ -62,7 +62,7 @@ And if you rely on the automatic worker resolution instead, exclude this package
 ```ts
 export default defineConfig({
   optimizeDeps: {
-    exclude: ['@hieudev89/pdf-layered-viewer'],
+    exclude: ['pdf-layered-viewer'],
   },
 });
 ```
@@ -73,8 +73,8 @@ Copy `pdf.worker.min.mjs` to `/public` and render inside a `'use client'` compon
 
 ```tsx
 'use client';
-import '@hieudev89/pdf-layered-viewer/styles.css';
-import { PdfViewer } from '@hieudev89/pdf-layered-viewer/react';
+import 'pdf-layered-viewer/styles.css';
+import { PdfViewer } from 'pdf-layered-viewer/react';
 
 export function ClientPdf({ url }: { url: string }) {
   return <PdfViewer source={url} workerSrc="/pdf.worker.min.mjs" />;
@@ -88,8 +88,8 @@ export function ClientPdf({ url }: { url: string }) {
 Everything except `source` is optional (`defaultPage = 1`, `scale = 1.2`, all overlay layers enabled):
 
 ```tsx
-import '@hieudev89/pdf-layered-viewer/styles.css';
-import { PdfViewer } from '@hieudev89/pdf-layered-viewer/react';
+import 'pdf-layered-viewer/styles.css';
+import { PdfViewer } from 'pdf-layered-viewer/react';
 
 export function SimplePdf() {
   return <PdfViewer source="/sample.pdf" />;
@@ -104,8 +104,8 @@ export function SimplePdf() {
 
 ```tsx
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-import '@hieudev89/pdf-layered-viewer/styles.css';
-import { PdfViewer } from '@hieudev89/pdf-layered-viewer/react';
+import 'pdf-layered-viewer/styles.css';
+import { PdfViewer } from 'pdf-layered-viewer/react';
 
 export function ContinuousReader({ source }: { source: Uint8Array | string }) {
   return (
@@ -137,8 +137,8 @@ export function ContinuousReader({ source }: { source: Uint8Array | string }) {
 #### Framework-Agnostic One-Call Factory
 
 ```ts
-import '@hieudev89/pdf-layered-viewer/styles.css';
-import { createLayeredPdfViewer } from '@hieudev89/pdf-layered-viewer';
+import 'pdf-layered-viewer/styles.css';
+import { createLayeredPdfViewer } from 'pdf-layered-viewer';
 
 const viewer = await createLayeredPdfViewer('#host', {
   source: '/sample.pdf',
@@ -161,7 +161,7 @@ import {
   LayeredPdfPageView,
   SvgOverlayLayer,
   Popup3DLayer,
-} from '@hieudev89/pdf-layered-viewer';
+} from 'pdf-layered-viewer';
 
 const doc = await LayeredPdfDocument.load({
   url: '/sample.pdf',
@@ -196,7 +196,7 @@ await pageView.render(doc, { pageNumber: 1, scale: 1.5 });
 ### Export Annotated PDF
 
 ```ts
-import { AnnotationExporter } from '@hieudev89/pdf-layered-viewer';
+import { AnnotationExporter } from 'pdf-layered-viewer';
 
 const bytes = await AnnotationExporter.exportAnnotatedPdf({
   originalPdfBytes,
@@ -233,7 +233,7 @@ All built-in tooltips, placeholders, and error prefixes default to English. Over
 ### Writing a Custom `LayerPlugin`
 
 ```ts
-import type { LayerPlugin, PageLayerContext } from '@hieudev89/pdf-layered-viewer';
+import type { LayerPlugin, PageLayerContext } from 'pdf-layered-viewer';
 
 export class CustomBadgeLayer implements LayerPlugin {
   readonly id = 'custom-badge-layer';
@@ -260,7 +260,7 @@ export class CustomBadgeLayer implements LayerPlugin {
 
 | Avoid | Do instead |
 | --- | --- |
-| Skipping `@hieudev89/pdf-layered-viewer/styles.css` | Import it once at your app entry to keep `.textLayer` aligned |
+| Skipping `pdf-layered-viewer/styles.css` | Import it once at your app entry to keep `.textLayer` aligned |
 | Passing `figures` in `overlaysByPage` | Use `popup3dRegions` (consistent across both modes) |
 | Adding dummy `conceptId` / `label` fields | Omit them — only `id`, `page`, and `rects` are required |
 | Injecting `<mark>` tags into `.textLayer` | Render highlights through `SvgOverlayLayer` or a custom `LayerPlugin` |

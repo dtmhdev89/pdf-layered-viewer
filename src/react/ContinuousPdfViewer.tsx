@@ -276,8 +276,8 @@ const ContinuousPageSlot: React.FC<PageSlotProps> = ({
  *
  * @example
  * ```tsx
- * import '@hieudev89/pdf-layered-viewer/styles.css';
- * import { ContinuousPdfViewer } from '@hieudev89/pdf-layered-viewer/react';
+ * import 'pdf-layered-viewer/styles.css';
+ * import { ContinuousPdfViewer } from 'pdf-layered-viewer/react';
  *
  * export function Reader() {
  *   return <ContinuousPdfViewer source="/sample.pdf" />;

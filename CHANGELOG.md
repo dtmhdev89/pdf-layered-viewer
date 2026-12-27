@@ -1,9 +1,15 @@
 # Changelog
 
-All notable changes to `@hieudev89/pdf-layered-viewer` will be documented in this file.
+All notable changes to `pdf-layered-viewer` (formerly `@hieudev89/pdf-layered-viewer`) will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.2.1] - 2026-12-27
+
+### Changed
+- Renamed package from `@hieudev89/pdf-layered-viewer` to unscoped **`pdf-layered-viewer`** for cleaner, neutral adoption across teams and enterprises.
+- Updated imports, docs (`README.md`, `llms.txt`, `llms-full.txt`, `docs/SKILL.md`, `docs/architecture.svg`), `context7.json`, JSDoc examples, and `examples/vite-react/` to `pdf-layered-viewer`.
 
 ## [0.2.0] - 2026-12-27
 

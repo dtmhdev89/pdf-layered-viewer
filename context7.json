@@ -1,6 +1,6 @@
 {
   "$schema": "https://context7.com/schema/context7.json",
-  "projectTitle": "@hieudev89/pdf-layered-viewer",
+  "projectTitle": "pdf-layered-viewer",
   "description": "Framework-agnostic and React-ready layered PDF viewer built directly on pdfjs-dist with zero-drift [0..1] CropBox overlays, OCG layer control, 2.5D figure pop-ups, and non-destructive pdf-lib export.",
   "folders": [
     "docs",
@@ -17,7 +17,7 @@
     "CHANGELOG.md"
   ],
   "rules": [
-    "Always import '@hieudev89/pdf-layered-viewer/styles.css' once at the app entry point so .textLayer aligns correctly.",
+    "Always import 'pdf-layered-viewer/styles.css' once at the app entry point so .textLayer aligns correctly.",
     "Use popup3dRegions instead of deprecated figures in PageOverlayPayload.",
     "HighlightItem only requires id, page, and rects; conceptId and label are optional.",
     "Pass explicit workerSrc in Vite (import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url') and use 'use client' with workerSrc='/pdf.worker.min.mjs' in Next.js App Router.",

@@ -74,8 +74,8 @@ export interface LayeredPdfViewerController {
  *
  * @example
  * ```ts
- * import { createLayeredPdfViewer } from '@hieudev89/pdf-layered-viewer';
- * import '@hieudev89/pdf-layered-viewer/styles.css';
+ * import { createLayeredPdfViewer } from 'pdf-layered-viewer';
+ * import 'pdf-layered-viewer/styles.css';
  *
  * const viewer = await createLayeredPdfViewer('#pdf-host', {
  *   source: '/sample.pdf',

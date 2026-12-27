@@ -1,26 +1,26 @@
-# @hieudev89/pdf-layered-viewer
+# pdf-layered-viewer
 
 > Framework-agnostic and React-ready layered PDF viewer built directly on `pdfjs-dist` with zero-drift `[0..1]` CropBox SVG overlays, OCG layer control, 2.5D figure pop-ups, and non-destructive `pdf-lib` export.
 
 ## Install
 
 ```bash
-npm install @hieudev89/pdf-layered-viewer
+npm install pdf-layered-viewer
 ```
 
-`pdfjs-dist` and `pdf-lib` are bundled as dependencies. `react` and `react-dom` (`>=18`) are optional peer dependencies (only needed for `@hieudev89/pdf-layered-viewer/react`).
+`pdfjs-dist` and `pdf-lib` are bundled as dependencies. `react` and `react-dom` (`>=18`) are optional peer dependencies (only needed for `pdf-layered-viewer/react`).
 
 Always import baseline styles once:
 
 ```ts
-import '@hieudev89/pdf-layered-viewer/styles.css';
+import 'pdf-layered-viewer/styles.css';
 ```
 
 ## Entry Points
 
-- `@hieudev89/pdf-layered-viewer` — Core (`createLayeredPdfViewer`, `LayeredPdfDocument`, `LayeredPdfPageView`, `SvgOverlayLayer`, `Popup3DLayer`, `CoordinateMapper`, `AnnotationExporter`, `normalizeVisibility`)
-- `@hieudev89/pdf-layered-viewer/react` — React adapters (`PdfViewer`, `LayeredPdfViewer`, `ContinuousPdfViewer`)
-- `@hieudev89/pdf-layered-viewer/styles.css` — Required baseline `.textLayer` and overlay CSS
+- `pdf-layered-viewer` — Core (`createLayeredPdfViewer`, `LayeredPdfDocument`, `LayeredPdfPageView`, `SvgOverlayLayer`, `Popup3DLayer`, `CoordinateMapper`, `AnnotationExporter`, `normalizeVisibility`)
+- `pdf-layered-viewer/react` — React adapters (`PdfViewer`, `LayeredPdfViewer`, `ContinuousPdfViewer`)
+- `pdf-layered-viewer/styles.css` — Required baseline `.textLayer` and overlay CSS
 
 ## 3-Tier API
 

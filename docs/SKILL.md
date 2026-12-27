@@ -1,22 +1,22 @@
 ---
 name: pdf-layered-viewer
-description: Use @hieudev89/pdf-layered-viewer accurately in React, Next.js, Vite, or vanilla TypeScript projects. Covers styles.css import, pdfjs-dist worker setup, the 3-tier API, rotation/CropBox coordinates, and non-destructive pdf-lib export.
+description: Use pdf-layered-viewer accurately in React, Next.js, Vite, or vanilla TypeScript projects. Covers styles.css import, pdfjs-dist worker setup, the 3-tier API, rotation/CropBox coordinates, and non-destructive pdf-lib export.
 ---
 
-# `@hieudev89/pdf-layered-viewer` Skill
+# `pdf-layered-viewer` Skill
 
-Use this guide whenever integrating or modifying code that imports `@hieudev89/pdf-layered-viewer`.
+Use this guide whenever integrating or modifying code that imports `pdf-layered-viewer`.
 
 ## Required Setup
 
 1. Install:
    ```bash
-   npm install @hieudev89/pdf-layered-viewer
+   npm install pdf-layered-viewer
    ```
    (`pdfjs-dist` and `pdf-lib` are bundled dependencies; `react`/`react-dom >= 18` are optional peer deps only for `/react`.)
 2. Import baseline CSS **once** at your app entry point:
    ```ts
-   import '@hieudev89/pdf-layered-viewer/styles.css';
+   import 'pdf-layered-viewer/styles.css';
    ```
 3. Configure `workerSrc` explicitly in bundlers:
    - **Vite:**
@@ -53,7 +53,7 @@ Use this guide whenever integrating or modifying code that imports `@hieudev89/p
 
 | Avoid | Do instead |
 | --- | --- |
-| Forgetting `@hieudev89/pdf-layered-viewer/styles.css` | Import it once at app entry |
+| Forgetting `pdf-layered-viewer/styles.css` | Import it once at app entry |
 | Using `figures` in `overlaysByPage` | Use `popup3dRegions` |
 | Supplying dummy `conceptId: ''` / `label: ''` | Omit them |
 | Skipping `await viewer.destroy()` in vanilla factory | Always destroy on unmount |

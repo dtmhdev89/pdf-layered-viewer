@@ -1,7 +1,7 @@
 /*
- * @hieudev89/pdf-layered-viewer baseline styles.
+ * pdf-layered-viewer baseline styles.
  * Import once at your app entry point:
- *   import '@hieudev89/pdf-layered-viewer/styles.css';
+ *   import 'pdf-layered-viewer/styles.css';
  */
 
 .cr-pdf-page {

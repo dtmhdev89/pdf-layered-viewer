@@ -1,6 +1,6 @@
 # Vite + React Example
 
-Minimal interactive demo showcasing `@hieudev89/pdf-layered-viewer` with:
+Minimal interactive demo showcasing `pdf-layered-viewer` with:
 - Auto-generated 2-page sample PDF (via `pdf-lib`) + local PDF upload
 - Toggle between `mode="page"` and `mode="continuous"`
 - Zoom controls (zero-drift `[0..1]` overlays)

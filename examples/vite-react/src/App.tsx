@@ -8,8 +8,8 @@ import {
   type InteractionTool,
   type Popup3DRegion,
   type StickyNoteItem,
-} from '@hieudev89/pdf-layered-viewer';
-import { PdfViewer } from '@hieudev89/pdf-layered-viewer/react';
+} from 'pdf-layered-viewer';
+import { PdfViewer } from 'pdf-layered-viewer/react';
 
 async function createSamplePdfBytes(): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
@@ -17,7 +17,7 @@ async function createSamplePdfBytes(): Promise<Uint8Array> {
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
 
   const page1 = doc.addPage([612, 792]);
-  page1.drawText('@hieudev89/pdf-layered-viewer Demo', {
+  page1.drawText('pdf-layered-viewer Demo', {
     x: 60,
     y: 720,
     size: 22,

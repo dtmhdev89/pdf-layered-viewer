@@ -23,6 +23,7 @@ Use this guide whenever integrating or modifying code that imports `pdf-layered-
      ```ts
      import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
      // pass workerSrc={pdfWorkerUrl}
+     // TypeScript: add `/// <reference types="vite/client" />` in src/vite-env.d.ts
      ```
    - **Next.js (App Router):** copy `pdf.worker.min.mjs` to `/public` and render inside `'use client'` with `workerSrc="/pdf.worker.min.mjs"`.
 
@@ -41,6 +42,15 @@ Use this guide whenever integrating or modifying code that imports `pdf-layered-
 
 ## Key Data & Safety Rules
 
+- **Exact callback names (`SvgOverlayCallbacks & Popup3DCallbacks`):**
+  - `onHighlightClick(item, anchorEl)` / `onHighlightHover(item | null, anchorEl | null)`
+  - `onNoteClick(note)` / `onNoteMove(note, newPosition)` / `onNoteCreate(page, position)`
+  - `onInkComplete(page, points)` *(NOT `onInkStrokeComplete`)*
+  - `onMarquee3DComplete(page, normRect)`
+  - `onMarkKeywordComplete(page, normRects, term)` *(NOT `onTextHighlightCreate`)*
+  - `onPageKeywordClick(keyword, anchorEl)`
+  - `onParagraphGlossHover(gloss | null)` / `onParagraphGlossClick(gloss)` *(NOT `onGlossMarkerClick`)*
+  - `onRegionClick(region, croppedDataUrl?)`
 - **Normalized coordinates:** all `NormRect` (`[x0, y0, x1, y1]`) and `NormPoint` (`[x, y]`) are in `[0..1]` Top-Left **display** space relative to the rotated `CropBox`. Use `CoordinateMapper` for PDF/viewport/rotation conversions.
 - **Minimal `HighlightItem`:** only `{ id, page, rects }` are required (`conceptId` and `label` are optional).
 - **Consistent overlay field name:** always use `popup3dRegions` (NOT `figures`, which is `@deprecated`).

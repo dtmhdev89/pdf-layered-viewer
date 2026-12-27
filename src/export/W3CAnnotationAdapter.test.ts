@@ -114,6 +114,12 @@ describe('W3CAnnotationAdapter', () => {
       title: 'Research Notes',
       highlights: [
         {
+          id: 'hl-1',
+          page: 1,
+          rects: [[0.1, 0.12, 0.5, 0.16]],
+          label: 'Same-page quote',
+        },
+        {
           id: 'hl-2',
           page: 3,
           rects: [[0.1, 0.1, 0.5, 0.15]],
@@ -148,6 +154,8 @@ describe('W3CAnnotationAdapter', () => {
     expect(md.indexOf('## Page 1')).toBeLessThan(md.indexOf('## Page 3'));
     expect(md).toContain('- **[warning]** Watch CropBox offset');
     expect(md).toContain('  > Always honor CropBox.');
+    // Ensure blank line separates gloss bullet from subsequent highlight blockquote on same page
+    expect(md).toContain('  > Always honor CropBox.\n\n> Same-page quote');
     expect(md).toContain('- **Note:** Revisit intro');
     expect(md).toContain('> Zero-drift space `#mechanism`');
   });

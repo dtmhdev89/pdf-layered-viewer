@@ -368,6 +368,9 @@ export class W3CAnnotationAdapter {
           lines.push(`  > ${g.topicSentence}`);
         }
       }
+      if (pageGlosses.length > 0) {
+        lines.push('');
+      }
 
       const pageHighlights = (input.highlights ?? []).filter((h) => h.page === page);
       for (const h of pageHighlights) {

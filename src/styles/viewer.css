@@ -19,10 +19,11 @@
   z-index: 1;
 }
 
-/* Native pdfjs-dist v4 TextLayer alignment & selection rules */
+/* Native pdfjs-dist v4 TextLayer alignment, rotation & selection rules */
 .cr-pdf-text-layer {
   position: absolute;
-  inset: 0;
+  left: 0;
+  top: 0;
   z-index: 2;
   overflow: clip;
   line-height: 1;
@@ -30,6 +31,18 @@
   text-size-adjust: none;
   forced-color-adjust: none;
   transform-origin: 0 0;
+}
+
+.cr-pdf-text-layer[data-main-rotation="90"] {
+  transform: rotate(90deg) translateY(-100%);
+}
+
+.cr-pdf-text-layer[data-main-rotation="180"] {
+  transform: rotate(180deg) translate(-100%, -100%);
+}
+
+.cr-pdf-text-layer[data-main-rotation="270"] {
+  transform: rotate(270deg) translateX(-100%);
 }
 
 .cr-pdf-text-layer :is(span, br) {

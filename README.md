@@ -59,6 +59,12 @@ Pass the worker URL explicitly via `?url`:
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 ```
 
+In TypeScript + Vite projects, ensure `src/vite-env.d.ts` includes Vite client types so `?url` imports typecheck cleanly:
+
+```ts
+/// <reference types="vite/client" />
+```
+
 And if you rely on the automatic worker resolution instead, exclude this package from Vite's dependency pre-bundling in `vite.config.ts`:
 
 ```ts

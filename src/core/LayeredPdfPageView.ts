@@ -67,11 +67,13 @@ export class LayeredPdfPageView {
     textLayer.classList.add('textLayer', 'cr-pdf-text-layer');
     Object.assign(textLayer.style, {
       position: 'absolute',
-      inset: '0',
+      left: '0',
+      top: '0',
       zIndex: '2',
       overflow: 'hidden',
       lineHeight: '1',
       opacity: '1',
+      transformOrigin: '0 0',
     });
 
     container.appendChild(canvas);

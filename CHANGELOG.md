@@ -5,6 +5,17 @@ All notable changes to `pdf-layered-viewer` (formerly `@hieudev89/pdf-layered-vi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.2] - 2026-12-27
+
+### Fixed
+- **Rotated `.textLayer` alignment (`BUG-02`):** replaced `inset: 0` with `left: 0; top: 0` and added `data-main-rotation="90" | "180" | "270"` CSS transform rules in `src/styles/viewer.css` and `LayeredPdfPageView.ts` so native text selection rotates cleanly with the rendered PDF canvas.
+- **Markdown export formatting (`BUG-03`):** inserted a blank line after paragraph gloss bullet lists before subsequent highlight blockquotes in `W3CAnnotationAdapter.toMarkdown()`.
+- **Example typo (`BUG-01`):** corrected `onInkStrokeComplete` → `onInkComplete` and added strict callback typing in `examples/vite-react/src/App.tsx`.
+
+### Docs
+- Documented exact `SvgOverlayCallbacks` & `Popup3DCallbacks` signatures in `llms-full.txt` and `docs/SKILL.md` (`BUG-01`).
+- Added Vite TypeScript `src/vite-env.d.ts` (`/// <reference types="vite/client" />`) note to `README.md`, `docs/SKILL.md`, and `examples/vite-react/` (`BUG-04`).
+
 ## [0.3.1] - 2026-12-27
 
 ### Added

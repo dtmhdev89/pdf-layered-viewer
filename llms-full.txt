@@ -58,6 +58,8 @@ import 'pdf-layered-viewer/styles.css';
 ```ts
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 // Pass workerSrc={pdfWorkerUrl}
+// In TypeScript projects, ensure src/vite-env.d.ts has:
+// /// <reference types="vite/client" />
 ```
 
 Alternative if relying on default `import.meta.url` resolution:
@@ -262,6 +264,24 @@ export interface PageOverlayData {
   popup3dRegions?: Popup3DRegion[];
   /** @deprecated Use `popup3dRegions` instead. */
   figures?: Popup3DRegion[];
+}
+
+export interface SvgOverlayCallbacks {
+  onHighlightClick?: (item: HighlightItem, anchorEl: Element) => void;
+  onHighlightHover?: (item: HighlightItem | null, anchorEl: Element | null) => void;
+  onNoteClick?: (note: StickyNoteItem) => void;
+  onNoteMove?: (note: StickyNoteItem, newPosition: NormPoint) => void;
+  onNoteCreate?: (page: number, position: NormPoint) => void;
+  onInkComplete?: (page: number, points: NormPoint[]) => void;
+  onMarquee3DComplete?: (page: number, normRect: NormRect) => void;
+  onMarkKeywordComplete?: (page: number, normRects: NormRect[], term: string) => void;
+  onPageKeywordClick?: (keyword: PageKeywordItem, anchorEl: Element) => void;
+  onParagraphGlossHover?: (gloss: ParagraphGlossItem | null) => void;
+  onParagraphGlossClick?: (gloss: ParagraphGlossItem) => void;
+}
+
+export interface Popup3DCallbacks {
+  onRegionClick?: (region: Popup3DRegion, croppedDataUrl?: string) => void;
 }
 ```
 

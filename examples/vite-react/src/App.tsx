@@ -6,8 +6,10 @@ import {
   type HighlightItem,
   type InkStrokeItem,
   type InteractionTool,
+  type Popup3DCallbacks,
   type Popup3DRegion,
   type StickyNoteItem,
+  type SvgOverlayCallbacks,
 } from 'pdf-layered-viewer';
 import { PdfViewer } from 'pdf-layered-viewer/react';
 
@@ -155,9 +157,9 @@ export function App() {
     URL.revokeObjectURL(url);
   };
 
-  const callbacks = useMemo(
+  const callbacks = useMemo<SvgOverlayCallbacks & Popup3DCallbacks>(
     () => ({
-      onNoteCreate: (page: number, position: [number, number]) => {
+      onNoteCreate: (page, position) => {
         setNotes((prev) => [
           ...prev,
           {
@@ -169,7 +171,7 @@ export function App() {
           },
         ]);
       },
-      onInkStrokeComplete: (page: number, points: [number, number][]) => {
+      onInkComplete: (page, points) => {
         setInks((prev) => [...prev, { id: `ink-${Date.now()}`, page, points, color: '#ef4444' }]);
       },
     }),

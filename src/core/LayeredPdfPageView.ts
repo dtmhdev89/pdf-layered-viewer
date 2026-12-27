@@ -8,6 +8,8 @@ export interface LayeredPageOptions {
   pageNumber: number;
   /** Zoom scale factor (e.g. `1.25`). */
   scale: number;
+  /** Optional explicit clockwise rotation in degrees (`0 | 90 | 180 | 270`). Defaults to page's intrinsic rotation. */
+  rotation?: number;
   /** OCG layer IDs to hide when rendering the base canvas. */
   hiddenOcgIds?: Iterable<string>;
   plugins?: LayerPlugin[];
@@ -217,7 +219,10 @@ export class LayeredPdfPageView {
     this.cancelTasks();
 
     const page: PDFPageProxy = await doc.getPage(options.pageNumber);
-    const viewport = page.getViewport({ scale: options.scale });
+    const viewport = page.getViewport({
+      scale: options.scale,
+      ...(options.rotation !== undefined ? { rotation: options.rotation } : {}),
+    });
     const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
 
     // Sync CSS container & --scale-factor for zero-drift TextLayer

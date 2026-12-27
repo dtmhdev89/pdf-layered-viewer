@@ -97,4 +97,52 @@ describe('CoordinateMapper (Zero-Drift [0..1] System)', () => {
     const container = { left: 0, top: 0, width: 0, height: 0 } as DOMRect;
     expect(CoordinateMapper.clientPointToNorm(0.4, 0.6, container)).toEqual([0.4, 0.6]);
   });
+
+  it('normalizes arbitrary angles to valid clockwise PDF rotations', () => {
+    expect(CoordinateMapper.normalizeRotation(0)).toBe(0);
+    expect(CoordinateMapper.normalizeRotation(90)).toBe(90);
+    expect(CoordinateMapper.normalizeRotation(180)).toBe(180);
+    expect(CoordinateMapper.normalizeRotation(270)).toBe(270);
+    expect(CoordinateMapper.normalizeRotation(360)).toBe(0);
+    expect(CoordinateMapper.normalizeRotation(-90)).toBe(270);
+    expect(CoordinateMapper.normalizeRotation(450)).toBe(90);
+  });
+
+  it('round-trips points and rects across 0/90/180/270 degree rotations', () => {
+    const rotations = [0, 90, 180, 270] as const;
+    const pt: [number, number] = [0.2, 0.35];
+    const rect: [number, number, number, number] = [0.1, 0.2, 0.45, 0.7];
+
+    for (const rot of rotations) {
+      const rotatedPt = CoordinateMapper.rotateNormPoint(pt, rot);
+      const restoredPt = CoordinateMapper.unrotateNormPoint(rotatedPt, rot);
+      expect(restoredPt[0]).toBeCloseTo(pt[0], 6);
+      expect(restoredPt[1]).toBeCloseTo(pt[1], 6);
+
+      const rotatedRect = CoordinateMapper.rotateNormRect(rect, rot);
+      const restoredRect = CoordinateMapper.unrotateNormRect(rotatedRect, rot);
+      expect(restoredRect[0]).toBeCloseTo(rect[0], 6);
+      expect(restoredRect[1]).toBeCloseTo(rect[1], 6);
+      expect(restoredRect[2]).toBeCloseTo(rect[2], 6);
+      expect(restoredRect[3]).toBeCloseTo(rect[3], 6);
+    }
+  });
+
+  it('round-trips CropBox offset + 90 degree rotation between PDF user space and display [0..1]', () => {
+    const cropBox = { x0: 20, y0: 40, width: 500, height: 800 };
+    const displayRect: [number, number, number, number] = [0.15, 0.25, 0.55, 0.65];
+
+    for (const rot of [0, 90, 180, 270] as const) {
+      const pdfBox = CoordinateMapper.normToPdfCropBoxSpace(displayRect, cropBox, rot);
+      const back = CoordinateMapper.pdfUserSpaceToNorm(
+        [pdfBox.x, pdfBox.y, pdfBox.x + pdfBox.width, pdfBox.y + pdfBox.height],
+        cropBox,
+        rot,
+      );
+      expect(back[0]).toBeCloseTo(displayRect[0], 5);
+      expect(back[1]).toBeCloseTo(displayRect[1], 5);
+      expect(back[2]).toBeCloseTo(displayRect[2], 5);
+      expect(back[3]).toBeCloseTo(displayRect[3], 5);
+    }
+  });
 });

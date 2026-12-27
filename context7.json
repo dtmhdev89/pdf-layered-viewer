@@ -1,0 +1,28 @@
+{
+  "$schema": "https://context7.com/schema/context7.json",
+  "projectTitle": "@hieudev89/pdf-layered-viewer",
+  "description": "Framework-agnostic and React-ready layered PDF viewer built directly on pdfjs-dist with zero-drift [0..1] CropBox overlays, OCG layer control, 2.5D figure pop-ups, and non-destructive pdf-lib export.",
+  "folders": [
+    "docs",
+    "examples"
+  ],
+  "excludeFolders": [
+    "local_docs",
+    "dist",
+    "node_modules",
+    ".github"
+  ],
+  "excludeFiles": [
+    "package-lock.json",
+    "CHANGELOG.md"
+  ],
+  "rules": [
+    "Always import '@hieudev89/pdf-layered-viewer/styles.css' once at the app entry point so .textLayer aligns correctly.",
+    "Use popup3dRegions instead of deprecated figures in PageOverlayPayload.",
+    "HighlightItem only requires id, page, and rects; conceptId and label are optional.",
+    "Pass explicit workerSrc in Vite (import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url') and use 'use client' with workerSrc='/pdf.worker.min.mjs' in Next.js App Router.",
+    "Never inject <mark> elements directly into .textLayer; render overlays via SvgOverlayLayer or a custom LayerPlugin.",
+    "visibility is optional and partial, and hiddenOcgIds accepts string[] or Set<string>.",
+    "When using createLayeredPdfViewer(), always call await viewer.destroy() during cleanup."
+  ]
+}

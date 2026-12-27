@@ -5,6 +5,18 @@ All notable changes to `@hieudev89/pdf-layered-viewer` will be documented in thi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-27
+
+### Added
+- Rotation-aware `CoordinateMapper` helpers (`normalizeRotation`, `rotateNormPoint`, `unrotateNormPoint`, `rotateNormRect`, `unrotateNormRect`, `normToPdfCropBoxSpace`, `normPointToPdfCropBoxSpace`) and optional `rotation` on `LayeredPageOptions`.
+- `AnnotationExporter` now honors each page's `CropBox` offset and clockwise rotation (`0/90/180/270`), supports optional custom Unicode fonts (`fontBytes` + `fontkit`), and exports `sanitizeWinAnsiText()` for safe built-in WinAnsi fallback (Vietnamese/CJK/emoji).
+- Extended `LayeredPdfDocument.load()` options (`password`, `onPassword`, `cMapUrl`, `cMapPacked`, `standardFontDataUrl`, `httpHeaders`, `withCredentials`, `onProgress`) and added `getPageDimensions()`.
+- Runnable `examples/vite-react/` demo app, `docs/SKILL.md` agent rules snippet, and `context7.json` indexing configuration.
+
+### Changed
+- `Popup3DLayer` now lazily creates cropped bitmaps on first hover and caches `toDataURL('image/png')` on first click (eliminating eager PNG encoding during render).
+- `ContinuousPdfViewer` now auto-discovers per-page dimensions via `getPageDimensions()` when `pageDimensions` is omitted, and keeps `LayeredPdfPageView` mounted across zoom / OCG toggles for smoother, flicker-free re-rendering.
+
 ## [0.1.2] - 2026-12-27
 
 ### Added

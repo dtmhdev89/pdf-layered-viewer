@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { PDFDocument } from 'pdf-lib';
-import { AnnotationExporter } from './AnnotationExporter.js';
+import { degrees, PDFDocument } from 'pdf-lib';
+import { AnnotationExporter, sanitizeWinAnsiText } from './AnnotationExporter.js';
 
 async function createSamplePdf(pageCount = 1): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
@@ -137,6 +137,38 @@ describe('AnnotationExporter', () => {
       inks: [],
     });
 
+    const reloaded = await PDFDocument.load(exportedBytes);
+    expect(reloaded.getPageCount()).toBe(1);
+  });
+
+  it('sanitizes Vietnamese diacritics, CJK, and emoji for built-in WinAnsi fonts', () => {
+    expect(sanitizeWinAnsiText('Tiếng Việt đắc lực — Đẹp!')).toBe('Tieng Viet dac luc ? Dep!');
+    expect(sanitizeWinAnsiText('Hello 🧊 世界\nline2')).toBe('Hello ? ?? line2');
+  });
+
+  it('exports annotations on rotated pages with non-zero CropBox and Unicode note text', async () => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([600, 800]);
+    page.setCropBox(20, 40, 560, 720);
+    page.setRotation(degrees(90));
+    const originalBytes = await doc.save();
+
+    const exportedBytes = await AnnotationExporter.exportAnnotatedPdf({
+      originalPdfBytes: originalBytes,
+      highlights: [{ id: 'hl-rot', page: 1, rects: [[0.1, 0.2, 0.5, 0.25]], color: '#38bdf8' }],
+      notes: [
+        {
+          id: 'note-vi',
+          page: 1,
+          position: [0.3, 0.6],
+          text: 'Ghi chú tiếng Việt 🧊 日本語',
+          createdAt: '2026-12-27T00:00:00Z',
+        },
+      ],
+      inks: [{ id: 'ink-rot', page: 1, points: [[0.1, 0.1], [0.4, 0.4]] }],
+    });
+
+    expect(exportedBytes.byteLength).toBeGreaterThan(originalBytes.byteLength);
     const reloaded = await PDFDocument.load(exportedBytes);
     expect(reloaded.getPageCount()).toBe(1);
   });

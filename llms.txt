@@ -39,6 +39,8 @@ import '@hieudev89/pdf-layered-viewer/styles.css';
 ## Documentation
 
 - Full AI Reference: https://raw.githubusercontent.com/dtmhdev89/pdf-layered-viewer/develop/llms-full.txt
+- Agent Skill Snippet: https://raw.githubusercontent.com/dtmhdev89/pdf-layered-viewer/develop/docs/SKILL.md
+- Vite + React Example: https://github.com/dtmhdev89/pdf-layered-viewer/tree/develop/examples/vite-react
 - README: https://raw.githubusercontent.com/dtmhdev89/pdf-layered-viewer/develop/README.md
 - Changelog: https://raw.githubusercontent.com/dtmhdev89/pdf-layered-viewer/develop/CHANGELOG.md
 - Architecture Diagram: https://raw.githubusercontent.com/dtmhdev89/pdf-layered-viewer/develop/docs/architecture.svg

@@ -125,7 +125,8 @@ const ContinuousPageSlot: React.FC<PageSlotProps> = ({
     return () => registerSlot(pageNumber, null);
   }, [pageNumber, registerSlot]);
 
-  // Mount/unmount LayeredPdfPageView dynamically based on virtualization window
+  // Mount/unmount LayeredPdfPageView dynamically based on virtualization window.
+  // Kept independent from `scale`/`hiddenOcgKey` so zooming re-renders smoothly without flickering.
   useEffect(() => {
     const host = slotRef.current;
     if (!host || !isActive) {
@@ -167,6 +168,19 @@ const ContinuousPageSlot: React.FC<PageSlotProps> = ({
     popupLayerRef.current = popupLayer;
     pageViewRef.current = pv;
 
+    return () => {
+      pv.destroy();
+      pageViewRef.current = null;
+      svgLayerRef.current = null;
+      popupLayerRef.current = null;
+    };
+  }, [isActive, doc, pageNumber]);
+
+  // Re-render page canvas & TextLayer in place when zoom or OCG visibility changes
+  useEffect(() => {
+    const pv = pageViewRef.current;
+    if (!isActive || !pv) return;
+
     const timer = window.setTimeout(() => {
       void pv.render(doc, {
         pageNumber,
@@ -175,13 +189,7 @@ const ContinuousPageSlot: React.FC<PageSlotProps> = ({
       });
     }, 30);
 
-    return () => {
-      window.clearTimeout(timer);
-      pv.destroy();
-      pageViewRef.current = null;
-      svgLayerRef.current = null;
-      popupLayerRef.current = null;
-    };
+    return () => window.clearTimeout(timer);
   }, [isActive, doc, pageNumber, scale, hiddenOcgKey]);
 
   // Keep imperative plugin callbacks fresh across page/state updates
@@ -301,6 +309,7 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
   const [doc, setDoc] = useState<LayeredPdfDocument | null>(null);
   const docRef = useRef<LayeredPdfDocument | null>(null);
   const [numPages, setNumPages] = useState(0);
+  const [detectedDims, setDetectedDims] = useState<PageDimensions[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [activePages, setActivePages] = useState<Set<number>>(() => new Set([1, 2, 3]));
   const slotElementsRef = useRef<Map<number, HTMLDivElement>>(new Map());
@@ -331,9 +340,10 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
     [semanticHighlights, stickyNotes, inkStrokes, popup3d, hiddenOcgKey],
   );
 
+  const effectiveDimensions = pageDimensions.length > 0 ? pageDimensions : detectedDims;
   const dimMap = useMemo(
-    () => new Map(pageDimensions.map((d) => [d.page, d])),
-    [pageDimensions],
+    () => new Map(effectiveDimensions.map((d) => [d.page, d])),
+    [effectiveDimensions],
   );
 
   // Destroy loaded PDFDocumentProxy when component unmounts
@@ -367,6 +377,17 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
         docRef.current = loaded;
         setDoc(loaded);
         setNumPages(loaded.numPages);
+        setDetectedDims([]);
+        if (pageDimensions.length === 0) {
+          void loaded
+            .getPageDimensions()
+            .then((dims) => {
+              if (!cancelled) setDetectedDims(dims);
+            })
+            .catch(() => {
+              /* fallback to default 612x792 slot size */
+            });
+        }
         onDocLoadedRef.current?.({
           numPages: loaded.numPages,
           ocgLayers: loaded.getOcgLayers(),

@@ -29,12 +29,12 @@ import '@hieudev89/pdf-layered-viewer/styles.css';
 
 ### `@hieudev89/pdf-layered-viewer` (Core — zero React dependency)
 - `createLayeredPdfViewer(target, options)` — One-call factory returning `LayeredPdfViewerController`
-- `LayeredPdfDocument` — Facade over `pdfjs-dist` (`load`, `numPages`, `getPage`, `getOcgLayers`, `getOptionalContentConfigPromise`, `getOutline`, `destroy`)
-- `LayeredPdfPageView` — Imperative page renderer (HiDPI base canvas, native `TextLayer`, edge-peel zones, 2.5D turn animation, `LayerPlugin[]` lifecycle)
+- `LayeredPdfDocument` — Facade over `pdfjs-dist` (`load` with `password`/`onPassword`/`cMapUrl`/`standardFontDataUrl`/`httpHeaders`/`withCredentials`/`onProgress`, `numPages`, `getPage`, `getPageDimensions`, `getOcgLayers`, `getOptionalContentConfigPromise`, `getOutline`, `destroy`)
+- `LayeredPdfPageView` — Imperative page renderer (HiDPI base canvas, optional `rotation`, native `TextLayer`, edge-peel zones, 2.5D turn animation, `LayerPlugin[]` lifecycle)
 - `SvgOverlayLayer` — Vector overlay plugin (highlights, keywords, paragraph glosses, topic sentences, draggable sticky notes, ink strokes, marquee 3D, search highlights)
-- `Popup3DLayer` — Isolated 2.5D figure pop-up plugin cropped from the rendered canvas
-- `CoordinateMapper` — `[0..1]` Top-Left CropBox coordinate conversions (`clamp01`, `clampNormRect`, `topLeftPointsToNorm`, `pdfUserSpaceToNorm`, `normToPdfUserSpace`, `normPointToPdfUserSpace`, `normToViewportPixels`, `clientPointToNorm`)
-- `AnnotationExporter` — Non-destructive `pdf-lib` exporter (`exportAnnotatedPdf`)
+- `Popup3DLayer` — Isolated 2.5D figure pop-up plugin lazily cropped from the rendered canvas on hover/click
+- `CoordinateMapper` — `[0..1]` Top-Left CropBox coordinate conversions with rotation (`clamp01`, `clampNormRect`, `normalizeRotation`, `rotateNormPoint`, `unrotateNormPoint`, `rotateNormRect`, `unrotateNormRect`, `topLeftPointsToNorm`, `pdfUserSpaceToNorm`, `normToPdfUserSpace`, `normToPdfCropBoxSpace`, `normPointToPdfUserSpace`, `normPointToPdfCropBoxSpace`, `normToViewportPixels`, `clientPointToNorm`)
+- `AnnotationExporter` — Non-destructive `pdf-lib` exporter honoring `CropBox` + rotation (`exportAnnotatedPdf`, optional `fontBytes` + `fontkit`), plus `sanitizeWinAnsiText`
 - `normalizeVisibility`, `getHiddenOcgKey`, `DEFAULT_VISIBILITY`
 - `DEFAULT_FACET_STYLES`, `resolveFacetStyle`, `extractSelectionNormRects`, `rectOverlapRatio`, `rectsOverlapList`
 
@@ -172,6 +172,9 @@ const annotatedBytes = await AnnotationExporter.exportAnnotatedPdf({
   highlights,
   notes,
   inks,
+  // Optional: embed custom Unicode font (e.g. Noto Sans + @pdf-lib/fontkit)
+  // fontBytes,
+  // fontkit,
 });
 ```
 

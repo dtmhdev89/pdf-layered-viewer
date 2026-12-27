@@ -152,4 +152,52 @@ describe('LayeredPdfDocument', () => {
     const doc = await LayeredPdfDocument.load({ url: '/no-toc.pdf' });
     expect(await doc.getOutline()).toEqual([]);
   });
+
+  it('forwards advanced load options and callbacks to pdfjs-dist getDocument', async () => {
+    const proxy = createMockProxy();
+    const loadingTask: Record<string, unknown> = { promise: Promise.resolve(proxy) };
+    mocks.getDocument.mockReturnValue(loadingTask);
+
+    const onPassword = vi.fn();
+    const onProgress = vi.fn();
+
+    await LayeredPdfDocument.load({
+      url: '/protected.pdf',
+      password: 'secret',
+      cMapUrl: '/cmaps/',
+      standardFontDataUrl: '/standard_fonts/',
+      httpHeaders: { Authorization: 'Bearer token' },
+      withCredentials: true,
+      onPassword,
+      onProgress,
+    });
+
+    expect(mocks.getDocument).toHaveBeenCalledWith({
+      url: '/protected.pdf',
+      password: 'secret',
+      cMapUrl: '/cmaps/',
+      cMapPacked: true,
+      standardFontDataUrl: '/standard_fonts/',
+      httpHeaders: { Authorization: 'Bearer token' },
+      withCredentials: true,
+    });
+    expect(loadingTask.onPassword).toBe(onPassword);
+    expect(loadingTask.onProgress).toBe(onProgress);
+  });
+
+  it('reads intrinsic per-page display dimensions via getPageDimensions()', async () => {
+    const proxy = createMockProxy({
+      numPages: 2,
+      getPage: vi.fn(async (n: number) => ({
+        getViewport: () => (n === 1 ? { width: 595, height: 842 } : { width: 842, height: 595 }),
+      })),
+    });
+    mocks.getDocument.mockReturnValue({ promise: Promise.resolve(proxy) });
+
+    const doc = await LayeredPdfDocument.load({ url: '/mixed.pdf' });
+    expect(await doc.getPageDimensions()).toEqual([
+      { page: 1, width: 595, height: 842 },
+      { page: 2, width: 842, height: 595 },
+    ]);
+  });
 });

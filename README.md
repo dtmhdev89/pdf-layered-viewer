@@ -6,7 +6,7 @@
 
 Framework-agnostic and React-ready layered PDF viewer built directly on `pdfjs-dist`, featuring zero-drift `[0..1]` normalized SVG overlays, Optional Content Groups (OCG) toggling, isolated 2.5D figure pop-ups, and non-destructive `pdf-lib` annotation export.
 
-> **Using an AI coding assistant?** Share [`llms.txt`](./llms.txt) or [`llms-full.txt`](./llms-full.txt) for concise, copy-paste-ready API recipes.
+> **Using an AI coding assistant?** Share [`llms.txt`](./llms.txt), [`llms-full.txt`](./llms-full.txt), or copy [`docs/SKILL.md`](./docs/SKILL.md) into your agent rules/skills. Try the runnable demo in [`examples/vite-react/`](./examples/vite-react/).
 
 ## Architecture Overview
 
@@ -19,10 +19,11 @@ Framework-agnostic and React-ready layered PDF viewer built directly on `pdfjs-d
   - **Layer 0:** HiDPI base canvas rendered with `pdfjs-dist`
   - **Layer 1:** Native selectable `TextLayer` synchronized via `--scale-factor`
   - **Layer 2+:** Extensible `LayerPlugin` overlays (`SvgOverlayLayer`, `Popup3DLayer`, or your own custom plugins)
-- **Zero-drift `[0..1]` coordinate system** (`CoordinateMapper`) normalized relative to the PDF CropBox across 50%–400% zoom, DPR changes, and window resizes.
+- **Zero-drift `[0..1]` coordinate system** (`CoordinateMapper`) normalized relative to the PDF CropBox across 50%–400% zoom, `0°/90°/180°/270°` page rotation, DPR changes, and window resizes.
 - **Interactive overlays** (`SvgOverlayLayer`): highlights (`minimal`, `clean`, `full`), keyword underlines, paragraph comprehension markers with topic-sentence spotlights, draggable sticky notes, freehand ink strokes, marquee 3D selection, and search highlights.
-- **2.5D pop-up figures** (`Popup3DLayer`) cropped directly from the rendered page canvas.
-- **Non-destructive PDF export** (`AnnotationExporter`) using `pdf-lib`.
+- **Lazy 2.5D pop-up figures** (`Popup3DLayer`) cropped from the rendered page canvas on first hover/click.
+- **Production PDF loading** (`LayeredPdfDocument.load`): supports `password`/`onPassword`, `cMapUrl`/`cMapPacked`, `standardFontDataUrl`, `httpHeaders`, `withCredentials`, `onProgress`, and `getPageDimensions()`.
+- **Non-destructive PDF export** (`AnnotationExporter`) using `pdf-lib` with `CropBox` + rotation fidelity and Unicode-safe text handling (`sanitizeWinAnsiText` fallback or optional custom `fontBytes` + `fontkit`).
 - **Official baseline CSS** (`@hieudev89/pdf-layered-viewer/styles.css`) for crisp `.textLayer` alignment.
 - **Localization-ready:** English defaults with optional `ViewerLabels` overrides.
 

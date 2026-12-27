@@ -7,8 +7,9 @@ export interface Popup3DCallbacks {
 
 /**
  * Isolated 2.5D CSS Perspective Pop-up Sibling Layer.
- * Crops the actual Figure bitmap from `context.sourceCanvas` so illustrations
- * physically lift out of the page without wrapping Base Canvas or TextLayer in `preserve-3d`.
+ * Lazily crops the actual figure bitmap from `context.sourceCanvas` on first
+ * hover/click so illustrations physically lift out of the page without wrapping
+ * Base Canvas or TextLayer in `preserve-3d` and without eager PNG encoding overhead.
  */
 export class Popup3DLayer implements LayerPlugin {
   readonly id = 'popup-3d-layer';
@@ -95,22 +96,29 @@ export class Popup3DLayer implements LayerPlugin {
         background: 'transparent',
         transformStyle: 'preserve-3d',
         transformOrigin: 'bottom center',
-        transition: 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 240ms ease, border-color 240ms ease',
+        transition:
+          'transform 240ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 240ms ease, border-color 240ms ease',
         overflow: 'hidden',
       });
 
-      // Crop real figure pixels from Base Canvas so the illustration physically pops out
-      let croppedDataUrl: string | undefined;
-      if (sourceCanvas && sourceCanvas.width > 0 && sourceCanvas.height > 0) {
+      // Lazily crop figure pixels from Base Canvas only on first hover/click
+      let cropCanvas: HTMLCanvasElement | null = null;
+      let cachedDataUrl: string | undefined;
+      let dataUrlComputed = false;
+
+      const ensureCroppedCanvas = (): HTMLCanvasElement | null => {
+        if (cropCanvas) return cropCanvas;
+        if (!sourceCanvas || sourceCanvas.width <= 0 || sourceCanvas.height <= 0) return null;
+
         const sx = Math.floor(x0 * sourceCanvas.width);
         const sy = Math.floor(y0 * sourceCanvas.height);
         const sw = Math.max(1, Math.floor((x1 - x0) * sourceCanvas.width));
         const sh = Math.max(1, Math.floor((y1 - y0) * sourceCanvas.height));
 
-        const cropCanvas = document.createElement('canvas');
-        cropCanvas.width = sw;
-        cropCanvas.height = sh;
-        Object.assign(cropCanvas.style, {
+        const canvas = document.createElement('canvas');
+        canvas.width = sw;
+        canvas.height = sh;
+        Object.assign(canvas.style, {
           width: '100%',
           height: '100%',
           display: 'block',
@@ -119,26 +127,39 @@ export class Popup3DLayer implements LayerPlugin {
           background: '#ffffff',
         });
 
-        const cropCtx = cropCanvas.getContext('2d');
+        const cropCtx = canvas.getContext('2d');
         if (cropCtx) {
           cropCtx.drawImage(sourceCanvas, sx, sy, sw, sh, 0, 0, sw, sh);
-          try {
-            croppedDataUrl = cropCanvas.toDataURL('image/png');
-          } catch {
-            croppedDataUrl = undefined;
-          }
         }
-        card.appendChild(cropCanvas);
+        card.insertBefore(canvas, card.firstChild);
+        cropCanvas = canvas;
+        return canvas;
+      };
 
+      const getCroppedDataUrl = (): string | undefined => {
+        if (dataUrlComputed) return cachedDataUrl;
+        dataUrlComputed = true;
+        const canvas = ensureCroppedCanvas();
+        if (!canvas) return undefined;
+        try {
+          cachedDataUrl = canvas.toDataURL('image/png');
+        } catch {
+          cachedDataUrl = undefined;
+        }
+        return cachedDataUrl;
+      };
+
+      if (sourceCanvas && sourceCanvas.width > 0 && sourceCanvas.height > 0) {
         const elev = reg.elevationPx ?? 28;
         card.addEventListener('mouseenter', () => {
-          cropCanvas.style.opacity = '1';
+          const canvas = ensureCroppedCanvas();
+          if (canvas) canvas.style.opacity = '1';
           card.style.borderColor = 'rgba(2, 132, 199, 0.9)';
           card.style.transform = `translateZ(${elev}px) scale(1.03) rotateX(3deg)`;
           card.style.boxShadow = '0 18px 34px rgba(15, 23, 42, 0.28)';
         });
         card.addEventListener('mouseleave', () => {
-          cropCanvas.style.opacity = '0';
+          if (cropCanvas) cropCanvas.style.opacity = '0';
           card.style.borderColor = 'rgba(56, 189, 248, 0.45)';
           card.style.transform = 'translateZ(0px) scale(1) rotateX(0deg)';
           card.style.boxShadow = 'none';
@@ -165,7 +186,7 @@ export class Popup3DLayer implements LayerPlugin {
 
       card.addEventListener('click', (e) => {
         e.stopPropagation();
-        this.callbacks.onRegionClick?.(reg, croppedDataUrl);
+        this.callbacks.onRegionClick?.(reg, getCroppedDataUrl());
       });
 
       this.containerEl.appendChild(card);

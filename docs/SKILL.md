@@ -1,0 +1,66 @@
+---
+name: pdf-layered-viewer
+description: Use @hieudev89/pdf-layered-viewer accurately in React, Next.js, Vite, or vanilla TypeScript projects. Covers styles.css import, pdfjs-dist worker setup, the 3-tier API, rotation/CropBox coordinates, and non-destructive pdf-lib export.
+---
+
+# `@hieudev89/pdf-layered-viewer` Skill
+
+Use this guide whenever integrating or modifying code that imports `@hieudev89/pdf-layered-viewer`.
+
+## Required Setup
+
+1. Install:
+   ```bash
+   npm install @hieudev89/pdf-layered-viewer
+   ```
+   (`pdfjs-dist` and `pdf-lib` are bundled dependencies; `react`/`react-dom >= 18` are optional peer deps only for `/react`.)
+2. Import baseline CSS **once** at your app entry point:
+   ```ts
+   import '@hieudev89/pdf-layered-viewer/styles.css';
+   ```
+3. Configure `workerSrc` explicitly in bundlers:
+   - **Vite:**
+     ```ts
+     import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+     // pass workerSrc={pdfWorkerUrl}
+     ```
+   - **Next.js (App Router):** copy `pdf.worker.min.mjs` to `/public` and render inside `'use client'` with `workerSrc="/pdf.worker.min.mjs"`.
+
+## Choose the Right API Tier
+
+- **Tier 1 — Zero-Config (default):**
+  ```tsx
+  <PdfViewer source="/sample.pdf" workerSrc={pdfWorkerUrl} />
+  ```
+- **Tier 2 — Unified React API or One-Call Core Factory:**
+  - React single/continuous: `<PdfViewer mode="page" | "continuous" source={...} visibility={{ popup3d: false, hiddenOcgIds: ['draft'] }} />`
+  - Vanilla JS/TS: `const viewer = await createLayeredPdfViewer('#host', { source: '/sample.pdf', workerSrc });`
+    Always call `await viewer.destroy()` during teardown.
+- **Tier 3 — Power User:**
+  Compose `LayeredPdfDocument`, `LayeredPdfPageView`, `SvgOverlayLayer`, `Popup3DLayer`, and custom `LayerPlugin` instances directly.
+
+## Key Data & Safety Rules
+
+- **Normalized coordinates:** all `NormRect` (`[x0, y0, x1, y1]`) and `NormPoint` (`[x, y]`) are in `[0..1]` Top-Left **display** space relative to the rotated `CropBox`. Use `CoordinateMapper` for PDF/viewport/rotation conversions.
+- **Minimal `HighlightItem`:** only `{ id, page, rects }` are required (`conceptId` and `label` are optional).
+- **Consistent overlay field name:** always use `popup3dRegions` (NOT `figures`, which is `@deprecated`).
+- **Visibility props:** `visibility` is optional and partial; `hiddenOcgIds` accepts any `Iterable<string>` (`string[]` or `Set<string>`). Do NOT recreate dummy `Set` wrappers just to satisfy types.
+- **Never mutate `.textLayer`:** do not insert `<mark>` elements into `.textLayer`; render overlays via `SvgOverlayLayer` or a custom `LayerPlugin`.
+- **Non-destructive export:** use `AnnotationExporter.exportAnnotatedPdf({ originalPdfBytes, highlights, notes, inks, fontBytes?, fontkit? })`. It respects each page's `CropBox` and rotation and sanitizes WinAnsi text when no custom Unicode font is provided.
+- **Advanced `LayeredPdfDocument.load()` options:** supports `password`, `onPassword`, `cMapUrl`, `cMapPacked`, `standardFontDataUrl`, `httpHeaders`, `withCredentials`, and `onProgress`.
+
+## Common Pitfalls
+
+| Avoid | Do instead |
+| --- | --- |
+| Forgetting `@hieudev89/pdf-layered-viewer/styles.css` | Import it once at app entry |
+| Using `figures` in `overlaysByPage` | Use `popup3dRegions` |
+| Supplying dummy `conceptId: ''` / `label: ''` | Omit them |
+| Skipping `await viewer.destroy()` in vanilla factory | Always destroy on unmount |
+| Expecting Vietnamese/CJK glyphs with Helvetica on export | Pass `fontBytes` + `fontkit` (`@pdf-lib/fontkit`) for full Unicode glyphs (otherwise text is safely folded to WinAnsi) |
+
+## References
+
+- Summary: `https://raw.githubusercontent.com/dtmhdev89/pdf-layered-viewer/develop/llms.txt`
+- Full API reference: `https://raw.githubusercontent.com/dtmhdev89/pdf-layered-viewer/develop/llms-full.txt`
+- Repository: `https://github.com/dtmhdev89/pdf-layered-viewer`

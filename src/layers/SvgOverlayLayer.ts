@@ -146,6 +146,8 @@ export interface SvgOverlayCallbacks {
   onNoteMove?: (note: StickyNoteItem, newPosition: NormPoint) => void;
   onNoteCreate?: (page: number, position: NormPoint) => void;
   onInkComplete?: (page: number, points: NormPoint[]) => void;
+  /** Optional pressure-aware ink callback (fired alongside `onInkComplete`). */
+  onInkCompleteWithPressure?: (page: number, points: NormPoint[], pressures: number[]) => void;
   onMarquee3DComplete?: (page: number, normRect: NormRect) => void;
   onMarkKeywordComplete?: (page: number, normRects: NormRect[], term: string) => void;
   onPageKeywordClick?: (keyword: PageKeywordItem, anchorEl: Element) => void;
@@ -182,6 +184,7 @@ export class SvgOverlayLayer implements LayerPlugin {
   private data: SvgOverlayData;
   private callbacks: SvgOverlayCallbacks;
   private activeInkPoints: NormPoint[] = [];
+  private activeInkPressures: number[] = [];
   private activeInkPath: SVGPathElement | null = null;
   private marqueeStart: NormPoint | null = null;
   private marqueeRectEl: SVGRectElement | null = null;
@@ -299,11 +302,13 @@ export class SvgOverlayLayer implements LayerPlugin {
       if (this.data.tool === 'ink') {
         ev.stopPropagation();
         svg.setPointerCapture(ev.pointerId);
+        const pressure = ev.pressure > 0 ? ev.pressure : 0.5;
         this.activeInkPoints = [pt];
+        this.activeInkPressures = [pressure];
         const path = document.createElementNS(SVG_NS, 'path');
         path.setAttribute('fill', 'none');
         path.setAttribute('stroke', '#ef4444');
-        path.setAttribute('stroke-width', '2.5');
+        path.setAttribute('stroke-width', String(Math.max(1.2, Math.min(5, 1.5 + pressure * 2.5))));
         path.setAttribute('stroke-linecap', 'round');
         path.setAttribute('stroke-linejoin', 'round');
         path.setAttribute('d', this.pointsToSvgPath(this.activeInkPoints));
@@ -331,7 +336,9 @@ export class SvgOverlayLayer implements LayerPlugin {
       if (this.data.tool !== 'ink' || !this.activeInkPath) return;
       const rect = svg.getBoundingClientRect();
       const pt = CoordinateMapper.clientPointToNorm(ev.clientX, ev.clientY, rect);
+      const pressure = ev.pressure > 0 ? ev.pressure : 0.5;
       this.activeInkPoints.push(pt);
+      this.activeInkPressures.push(pressure);
       this.activeInkPath.setAttribute('d', this.pointsToSvgPath(this.activeInkPoints));
     });
 
@@ -355,10 +362,13 @@ export class SvgOverlayLayer implements LayerPlugin {
       }
       if (this.data.tool !== 'ink' || !this.activeInkPath || !this.context) return;
       const pts = [...this.activeInkPoints];
+      const pressures = [...this.activeInkPressures];
       this.activeInkPoints = [];
+      this.activeInkPressures = [];
       this.activeInkPath = null;
       if (pts.length >= 2) {
         this.callbacks.onInkComplete?.(this.context.pageNumber, pts);
+        this.callbacks.onInkCompleteWithPressure?.(this.context.pageNumber, pts, pressures);
       }
     };
 
@@ -398,7 +408,9 @@ export class SvgOverlayLayer implements LayerPlugin {
     // Only capture pointer events on the SVG canvas when drawing ink, marquee3d, or placing notes
     // Note: markKeyword uses native TextLayer selection so pointerEvents stays 'none'
     const interactive = tool === 'ink' || tool === 'note' || tool === 'marquee3d';
+    this.svgEl.dataset.tool = tool;
     this.svgEl.style.pointerEvents = interactive ? 'auto' : 'none';
+    this.svgEl.style.touchAction = tool === 'ink' || tool === 'marquee3d' ? 'none' : 'auto';
     this.svgEl.style.cursor =
       tool === 'ink' || tool === 'marquee3d'
         ? 'crosshair'
@@ -705,7 +717,14 @@ export class SvgOverlayLayer implements LayerPlugin {
         const path = document.createElementNS(SVG_NS, 'path');
         path.setAttribute('fill', 'none');
         path.setAttribute('stroke', ink.color ?? '#ef4444');
-        path.setAttribute('stroke-width', String(ink.strokeWidth ?? 2.5));
+        const avgPressure =
+          ink.pressures && ink.pressures.length > 0
+            ? ink.pressures.reduce((a, b) => a + b, 0) / ink.pressures.length
+            : null;
+        const effectiveWidth =
+          ink.strokeWidth ??
+          (avgPressure !== null ? Math.max(1.2, Math.min(5, 1.5 + avgPressure * 2.5)) : 2.5);
+        path.setAttribute('stroke-width', String(Number(effectiveWidth.toFixed(2))));
         path.setAttribute('stroke-linecap', 'round');
         path.setAttribute('stroke-linejoin', 'round');
         path.setAttribute('d', this.pointsToSvgPath(ink.points));
@@ -719,6 +738,7 @@ export class SvgOverlayLayer implements LayerPlugin {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.title = note.text;
+        btn.setAttribute('aria-label', `Sticky note on page ${pageNumber}: ${note.text}`);
         btn.textContent = '📝';
         Object.assign(btn.style, {
           position: 'absolute',

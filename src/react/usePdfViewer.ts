@@ -4,6 +4,8 @@ import type {
   LayerVisibilityState,
   OcgLayerInfo,
   PdfOutlineNode,
+  ReaderTheme,
+  ScaleMode,
 } from '../types.js';
 import { normalizeVisibility } from '../visibility.js';
 
@@ -12,6 +14,12 @@ export interface UsePdfViewerOptions {
   initialPage?: number;
   /** Initial zoom scale factor. @default 1.2 */
   initialScale?: number;
+  /** Initial responsive scale mode. @default initialScale */
+  initialScaleMode?: ScaleMode;
+  /** Initial explicit rotation in degrees (`0 | 90 | 180 | 270`). */
+  initialRotation?: number;
+  /** Initial reader appearance theme. @default 'light' */
+  initialTheme?: ReaderTheme;
   /** Minimum zoom scale factor. @default 0.5 */
   minScale?: number;
   /** Maximum zoom scale factor. @default 4.0 */
@@ -26,6 +34,9 @@ export interface UsePdfViewerResult {
   pageNumber: number;
   numPages: number;
   scale: number;
+  scaleMode: ScaleMode;
+  rotation: number | undefined;
+  theme: ReaderTheme;
   tool: InteractionTool;
   visibility: LayerVisibilityState;
   ocgLayers: OcgLayerInfo[];
@@ -35,9 +46,14 @@ export interface UsePdfViewerResult {
   prevPage: () => void;
   handlePageTurnRequest: (direction: 'next' | 'prev') => void;
   setScale: (scale: number) => void;
+  setScaleMode: (mode: ScaleMode) => void;
   zoomIn: () => void;
   zoomOut: () => void;
   resetZoom: () => void;
+  rotateCw: () => void;
+  rotateCcw: () => void;
+  resetRotation: () => void;
+  setTheme: (theme: ReaderTheme) => void;
   setTool: (tool: InteractionTool) => void;
   toggleLayer: (layer: 'semanticHighlights' | 'stickyNotes' | 'inkStrokes' | 'popup3d') => void;
   toggleOcgLayer: (ocgId: string) => void;
@@ -86,6 +102,9 @@ export function usePdfViewer(options: UsePdfViewerOptions = {}): UsePdfViewerRes
   const [pageNumber, setPageNumber] = useState(initialPage);
   const [numPages, setNumPages] = useState(0);
   const [scale, setScaleRaw] = useState(initialScale);
+  const [scaleMode, setScaleMode] = useState<ScaleMode>(options.initialScaleMode ?? initialScale);
+  const [rotation, setRotation] = useState<number | undefined>(options.initialRotation);
+  const [theme, setTheme] = useState<ReaderTheme>(options.initialTheme ?? 'light');
   const [tool, setTool] = useState<InteractionTool>(options.initialTool ?? 'select');
   const [visibility, setVisibility] = useState<LayerVisibilityState>(() => normalizeVisibility());
   const [ocgLayers, setOcgLayers] = useState<OcgLayerInfo[]>([]);
@@ -115,19 +134,47 @@ export function usePdfViewer(options: UsePdfViewerOptions = {}): UsePdfViewerRes
     [nextPage, prevPage],
   );
 
-  const setScale = useCallback((next: number) => setScaleRaw(clampScale(next)), [clampScale]);
+  const setScale = useCallback(
+    (next: number) => {
+      const clamped = clampScale(next);
+      setScaleRaw(clamped);
+      setScaleMode(clamped);
+    },
+    [clampScale],
+  );
   const zoomIn = useCallback(
-    () => setScaleRaw((s) => clampScale(s + scaleStep)),
+    () =>
+      setScaleRaw((s) => {
+        const next = clampScale(s + scaleStep);
+        setScaleMode(next);
+        return next;
+      }),
     [clampScale, scaleStep],
   );
   const zoomOut = useCallback(
-    () => setScaleRaw((s) => clampScale(s - scaleStep)),
+    () =>
+      setScaleRaw((s) => {
+        const next = clampScale(s - scaleStep);
+        setScaleMode(next);
+        return next;
+      }),
     [clampScale, scaleStep],
   );
-  const resetZoom = useCallback(
-    () => setScaleRaw(clampScale(initialScale)),
-    [clampScale, initialScale],
+  const resetZoom = useCallback(() => {
+    const next = clampScale(initialScale);
+    setScaleRaw(next);
+    setScaleMode(options.initialScaleMode ?? next);
+  }, [clampScale, initialScale, options.initialScaleMode]);
+
+  const rotateCw = useCallback(
+    () => setRotation((prev) => ((((prev ?? 0) + 90) % 360) + 360) % 360),
+    [],
   );
+  const rotateCcw = useCallback(
+    () => setRotation((prev) => ((((prev ?? 0) - 90) % 360) + 360) % 360),
+    [],
+  );
+  const resetRotation = useCallback(() => setRotation(undefined), []);
 
   const toggleLayer = useCallback(
     (layer: 'semanticHighlights' | 'stickyNotes' | 'inkStrokes' | 'popup3d') => {
@@ -163,6 +210,9 @@ export function usePdfViewer(options: UsePdfViewerOptions = {}): UsePdfViewerRes
       pageNumber,
       numPages,
       scale,
+      scaleMode,
+      rotation,
+      theme,
       tool,
       visibility,
       ocgLayers,
@@ -172,9 +222,14 @@ export function usePdfViewer(options: UsePdfViewerOptions = {}): UsePdfViewerRes
       prevPage,
       handlePageTurnRequest,
       setScale,
+      setScaleMode,
       zoomIn,
       zoomOut,
       resetZoom,
+      rotateCw,
+      rotateCcw,
+      resetRotation,
+      setTheme,
       setTool,
       toggleLayer,
       toggleOcgLayer,
@@ -184,6 +239,9 @@ export function usePdfViewer(options: UsePdfViewerOptions = {}): UsePdfViewerRes
       pageNumber,
       numPages,
       scale,
+      scaleMode,
+      rotation,
+      theme,
       tool,
       visibility,
       ocgLayers,
@@ -196,6 +254,9 @@ export function usePdfViewer(options: UsePdfViewerOptions = {}): UsePdfViewerRes
       zoomIn,
       zoomOut,
       resetZoom,
+      rotateCw,
+      rotateCcw,
+      resetRotation,
       toggleLayer,
       toggleOcgLayer,
       onDocumentLoaded,

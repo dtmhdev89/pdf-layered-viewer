@@ -1,6 +1,6 @@
 {
   "name": "pdf-layered-viewer",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "description": "Framework-agnostic and React-ready layered PDF viewer built directly on pdfjs-dist with zero-drift [0..1] overlays, OCG layer control, 2.5D pop-ups, and pdf-lib export.",
   "type": "module",
   "license": "Apache-2.0",

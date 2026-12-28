@@ -1,6 +1,7 @@
 import { describe, expectTypeOf, it } from 'vitest';
 import type {
   AnnotationExportMode,
+  AnnotationSnapshot,
   CoordinateMapper,
   ExportAnnotationsInput,
   HighlightItem,
@@ -10,13 +11,21 @@ import type {
   NormRect,
   PageOverlayData,
   PageRotation,
+  PageSpreadMode,
+  ReaderTheme,
+  ScaleMode,
   W3CAnnotation,
 } from './index.js';
 import {
   AnnotationExporter,
+  AnnotationHistory,
+  computeEffectiveScale,
   createLayeredPdfViewer,
+  createThumbnailView,
   getHiddenOcgKey,
+  getSpreadPages,
   isSafeExternalUrl,
+  LruBitmapCache,
   normalizeVisibility,
   W3CAnnotationAdapter,
 } from './index.js';
@@ -88,5 +97,19 @@ describe('Public API type contracts (Go-style backwards-compatibility guard)', (
     expectTypeOf<ContinuousPdfViewerProps['overlaysByPage']>().not.toBeUndefined();
     expectTypeOf(usePdfViewer).returns.toEqualTypeOf<UsePdfViewerResult>();
     expectTypeOf<PdfToolbarProps['viewer']>().toEqualTypeOf<UsePdfViewerResult>();
+  });
+
+  it('locks v0.4.0 additive types (history, LRU cache, layout, thumbnails, themes)', () => {
+    expectTypeOf<ScaleMode>().toEqualTypeOf<number | 'fit-width' | 'fit-page' | 'auto'>();
+    expectTypeOf<ReaderTheme>().toEqualTypeOf<'light' | 'sepia' | 'dark' | 'midnight'>();
+    expectTypeOf<PageSpreadMode>().toEqualTypeOf<'single' | 'two-page'>();
+    expectTypeOf<AnnotationHistory['current']>().toEqualTypeOf<AnnotationSnapshot>();
+    expectTypeOf(computeEffectiveScale).returns.toEqualTypeOf<number>();
+    expectTypeOf(getSpreadPages).returns.toEqualTypeOf<number[]>();
+    expectTypeOf(createThumbnailView).returns.toEqualTypeOf<Promise<HTMLCanvasElement>>();
+    expectTypeOf<LruBitmapCache<string, HTMLCanvasElement>['size']>().toEqualTypeOf<number>();
+    expectTypeOf<LayeredPdfViewerProps['theme']>().toEqualTypeOf<ReaderTheme | undefined>();
+    expectTypeOf<LayeredPdfViewerProps['spread']>().toEqualTypeOf<PageSpreadMode | undefined>();
+    expectTypeOf<ContinuousPdfViewerProps['scaleMode']>().toEqualTypeOf<ScaleMode | undefined>();
   });
 });

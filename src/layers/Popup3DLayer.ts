@@ -83,6 +83,16 @@ export class Popup3DLayer implements LayerPlugin {
       const [x0, y0, x1, y1] = CoordinateMapper.clampNormRect(reg.normRect);
 
       const card = document.createElement('div');
+      card.setAttribute('role', 'button');
+      card.setAttribute('tabindex', '0');
+      card.setAttribute('aria-label', `3D figure pop-up: ${reg.title}`);
+      card.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          e.stopPropagation();
+          this.callbacks.onRegionClick?.(reg, getCroppedDataUrl());
+        }
+      });
       Object.assign(card.style, {
         position: 'absolute',
         left: `${(x0 * 100).toFixed(3)}%`,

@@ -37,6 +37,9 @@ import 'pdf-layered-viewer/styles.css';
 - `CoordinateMapper` — `[0..1]` Top-Left CropBox coordinate conversions with rotation (`clamp01`, `clampNormRect`, `normalizeRotation`, `rotateNormPoint`, `unrotateNormPoint`, `rotateNormRect`, `unrotateNormRect`, `topLeftPointsToNorm`, `pdfUserSpaceToNorm`, `normToPdfUserSpace`, `normToPdfCropBoxSpace`, `normPointToPdfUserSpace`, `normPointToPdfCropBoxSpace`, `normToViewportPixels`, `clientPointToNorm`)
 - `AnnotationExporter` — Non-destructive `pdf-lib` exporter with `mode: 'flatten' | 'native' | 'both'`, ISO 32000 `/Highlight`/`/Text`/`/Ink` annotations, `CropBox` + rotation fidelity, optional `fontBytes` + `fontkit`, and `sanitizeWinAnsiText`
 - `W3CAnnotationAdapter` — Bidirectional W3C Web Annotation JSON-LD (`toW3C`, `fromW3C`) with `TextQuoteSelector` plus Obsidian/Notion-ready Markdown export (`toMarkdown`)
+- `AnnotationHistory` — Framework-agnostic Undo/Redo stack (`push`, `undo`, `redo`, `canUndo`, `canRedo`, `current`, `reset`)
+- `LruBitmapCache` & `createThumbnailView` — LRU cache (with `onEvict`) and lightweight thumbnail renderer for 500+ page PDFs
+- `computeEffectiveScale` & `getSpreadPages` — Responsive fit scaling (`fit-width`, `fit-page`, `auto`) and two-page spread helpers
 - `normalizeVisibility`, `getHiddenOcgKey`, `DEFAULT_VISIBILITY`
 - `DEFAULT_FACET_STYLES`, `resolveFacetStyle`, `extractSelectionNormRects`, `rectOverlapRatio`, `rectsOverlapList`
 
@@ -273,6 +276,7 @@ export interface SvgOverlayCallbacks {
   onNoteMove?: (note: StickyNoteItem, newPosition: NormPoint) => void;
   onNoteCreate?: (page: number, position: NormPoint) => void;
   onInkComplete?: (page: number, points: NormPoint[]) => void;
+  onInkCompleteWithPressure?: (page: number, points: NormPoint[], pressures: number[]) => void;
   onMarquee3DComplete?: (page: number, normRect: NormRect) => void;
   onMarkKeywordComplete?: (page: number, normRects: NormRect[], term: string) => void;
   onPageKeywordClick?: (keyword: PageKeywordItem, anchorEl: Element) => void;

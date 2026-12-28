@@ -21,6 +21,24 @@ export {
   type LayeredPdfViewerController,
 } from './core/createViewer.js';
 export {
+  AnnotationHistory,
+  type AnnotationHistoryOptions,
+  type AnnotationSnapshot,
+} from './core/AnnotationHistory.js';
+export {
+  LruBitmapCache,
+  type LruBitmapCacheOptions,
+} from './core/LruBitmapCache.js';
+export {
+  computeEffectiveScale,
+  getSpreadPages,
+  type ComputeEffectiveScaleInput,
+} from './core/layout.js';
+export {
+  createThumbnailView,
+  type ThumbnailViewOptions,
+} from './core/thumbnails.js';
+export {
   SvgOverlayLayer,
   DEFAULT_FACET_STYLES,
   extractSelectionNormRects,

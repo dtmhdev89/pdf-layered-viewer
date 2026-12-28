@@ -45,7 +45,7 @@ Use this guide whenever integrating or modifying code that imports `pdf-layered-
 - **Exact callback names (`SvgOverlayCallbacks & Popup3DCallbacks`):**
   - `onHighlightClick(item, anchorEl)` / `onHighlightHover(item | null, anchorEl | null)`
   - `onNoteClick(note)` / `onNoteMove(note, newPosition)` / `onNoteCreate(page, position)`
-  - `onInkComplete(page, points)` *(NOT `onInkStrokeComplete`)*
+  - `onInkComplete(page, points)` / `onInkCompleteWithPressure(page, points, pressures)` *(NOT `onInkStrokeComplete`)*
   - `onMarquee3DComplete(page, normRect)`
   - `onMarkKeywordComplete(page, normRects, term)` *(NOT `onTextHighlightCreate`)*
   - `onPageKeywordClick(keyword, anchorEl)`

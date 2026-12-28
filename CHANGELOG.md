@@ -5,6 +5,21 @@ All notable changes to `pdf-layered-viewer` (formerly `@hieudev89/pdf-layered-vi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-28
+
+### Added
+- **Responsive scale modes & `ResizeObserver`:** optional `scaleMode?: number | 'fit-width' | 'fit-page' | 'auto'` on `LayeredPdfViewer` and `ContinuousPdfViewer`, plus pure `computeEffectiveScale()` helper.
+- **Reader themes / smart dark mode:** optional `theme?: 'light' | 'sepia' | 'dark' | 'midnight'` and `preserveFigureColors?: boolean` (default `true`, Zotero-style double-invert on lifted 2.5D figure bitmaps).
+- **Two-page spread mode:** optional `spread?: 'single' | 'two-page'` on `LayeredPdfViewer` and pure `getSpreadPages()` helper (cover page 1 solo, then `[2, 3]`, `[4, 5]`, ...).
+- **Framework-agnostic Undo/Redo stack:** `AnnotationHistory` (`push`, `undo`, `redo`, `canUndo`, `canRedo`, `current`, `reset`).
+- **Large-PDF cache & thumbnails:** `LruBitmapCache<K, V>` (with `onEvict` cleanup hook) and `createThumbnailView(doc, pageNumber, options?)`.
+- **Opt-in keyboard shortcuts & a11y:** optional `enableShortcuts` (`j`/`k`, `PageUp`/`PageDown`, `+`/`-`/`0`, `r`/`R`, `Cmd/Ctrl+Z`, `Esc`), ARIA labels and keyboard activation on sticky notes & 2.5D pop-up cards, `:focus-visible` outlines.
+- **Touch/stylus improvements:** automatic `touch-action: none` for `ink`/`marquee3d` tools, optional `pressures?: number[]` on `InkStrokeItem`, and additive `onInkCompleteWithPressure` callback.
+- Additive `rotation`, `rotateCw`/`rotateCcw`/`resetRotation`, `theme`/`setTheme`, `scaleMode`/`setScaleMode` in `usePdfViewer()`.
+
+### Changed
+- Disabled `sourceMap` and `declarationMap` in `tsconfig.json` (`declaration: true` retained), cutting published tarball size by ~34% while preserving full `.d.ts` types and JSDoc.
+
 ## [0.3.2] - 2026-12-27
 
 ### Fixed

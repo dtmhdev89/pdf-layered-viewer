@@ -4,19 +4,72 @@
  *   import 'pdf-layered-viewer/styles.css';
  */
 
+:root {
+  --pdf-viewer-bg: transparent;
+  --pdf-page-bg: #ffffff;
+  --pdf-page-shadow: 0 4px 18px rgba(15, 23, 42, 0.14);
+  --pdf-canvas-filter: none;
+  --pdf-selection-bg: rgba(56, 189, 248, 0.35);
+  --pdf-focus-ring: #38bdf8;
+}
+
+[data-pdf-theme="light"] {
+  --pdf-page-bg: #ffffff;
+  --pdf-canvas-filter: none;
+  --pdf-selection-bg: rgba(56, 189, 248, 0.35);
+}
+
+[data-pdf-theme="sepia"] {
+  --pdf-viewer-bg: #f4ecd8;
+  --pdf-page-bg: #fbf3e4;
+  --pdf-canvas-filter: sepia(0.28) contrast(0.96) brightness(0.97);
+  --pdf-selection-bg: rgba(217, 119, 6, 0.28);
+}
+
+[data-pdf-theme="dark"] {
+  --pdf-viewer-bg: #1e293b;
+  --pdf-page-bg: #18181b;
+  --pdf-canvas-filter: invert(0.9) hue-rotate(180deg);
+  --pdf-selection-bg: rgba(56, 189, 248, 0.42);
+}
+
+[data-pdf-theme="midnight"] {
+  --pdf-viewer-bg: #020617;
+  --pdf-page-bg: #09090b;
+  --pdf-canvas-filter: invert(0.95) hue-rotate(180deg) contrast(1.06);
+  --pdf-selection-bg: rgba(99, 102, 241, 0.45);
+}
+
+[data-pdf-theme] {
+  background: var(--pdf-viewer-bg);
+}
+
+.cr-pdf-spread {
+  display: flex;
+  flex-wrap: nowrap;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 20px;
+}
+
 .cr-pdf-page {
   position: relative;
   margin: 0 auto 16px auto;
-  background: #ffffff;
-  box-shadow: 0 4px 18px rgba(15, 23, 42, 0.14);
+  background: var(--pdf-page-bg);
+  box-shadow: var(--pdf-page-shadow);
   overflow: visible;
   user-select: text;
+}
+
+.cr-pdf-spread .cr-pdf-page {
+  margin: 0;
 }
 
 .cr-pdf-canvas {
   display: block;
   position: relative;
   z-index: 1;
+  filter: var(--pdf-canvas-filter);
 }
 
 /* Native pdfjs-dist v4 TextLayer alignment, rotation & selection rules */
@@ -59,7 +112,7 @@
 }
 
 .cr-pdf-text-layer ::selection {
-  background: rgba(56, 189, 248, 0.35);
+  background: var(--pdf-selection-bg);
 }
 
 .cr-pdf-text-layer br::selection {
@@ -75,6 +128,21 @@
   pointer-events: none;
 }
 
+/* Prevent browser scroll/pan from interfering with freehand ink or 3D marquee on touch/stylus */
+.cr-pdf-svg-layer[data-tool="ink"],
+.cr-pdf-svg-layer[data-tool="marquee3d"] {
+  touch-action: none;
+}
+
+.cr-pdf-link-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 4;
+  pointer-events: none;
+}
+
 .cr-pdf-popup3d-layer {
   position: absolute;
   inset: 0;
@@ -85,6 +153,12 @@
   perspective: 1200px;
 }
 
+/* Zotero-style smart dark mode: double-invert lifted figure bitmaps to preserve true colors */
+[data-pdf-theme="dark"][data-pdf-preserve-images="true"] .cr-pdf-popup3d-layer canvas,
+[data-pdf-theme="midnight"][data-pdf-preserve-images="true"] .cr-pdf-popup3d-layer canvas {
+  filter: var(--pdf-canvas-filter);
+}
+
 .cr-pdf-notes-layer {
   position: absolute;
   inset: 0;
@@ -92,4 +166,11 @@
   height: 100%;
   z-index: 8;
   pointer-events: none;
+}
+
+.cr-pdf-notes-layer button:focus-visible,
+.cr-pdf-link-layer a:focus-visible,
+.cr-pdf-popup3d-layer [role="button"]:focus-visible {
+  outline: 2px solid var(--pdf-focus-ring);
+  outline-offset: 2px;
 }

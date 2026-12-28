@@ -15,6 +15,15 @@ export type OccurrenceRole = 'defining' | 'example' | 'elaborating' | 'passing';
 
 export type HighlightDensityMode = 'minimal' | 'clean' | 'full';
 
+/** Responsive zoom scaling mode. Pass a numeric scale factor for fixed zoom. */
+export type ScaleMode = number | 'fit-width' | 'fit-page' | 'auto';
+
+/** Built-in reader appearance theme. */
+export type ReaderTheme = 'light' | 'sepia' | 'dark' | 'midnight';
+
+/** Page layout spread mode. */
+export type PageSpreadMode = 'single' | 'two-page';
+
 /**
  * Highlight overlay item anchored in normalized `[0..1]` Top-Left CropBox space.
  * Only `id`, `page`, and `rects` are required; semantic AI fields are optional.
@@ -91,6 +100,8 @@ export interface InkStrokeItem {
   points: NormPoint[];
   color?: string;
   strokeWidth?: number; // relative to 1000-unit SVG viewBox
+  /** Optional per-point stylus/pointer pressure values (`[0..1]`). */
+  pressures?: number[];
 }
 
 export interface Popup3DRegion {

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { computeEffectiveScale } from '../core/layout.js';
 import { LayeredPdfDocument } from '../core/LayeredPdfDocument.js';
 import { LayeredPdfPageView } from '../core/LayeredPdfPageView.js';
 import { Popup3DLayer, type Popup3DCallbacks } from '../layers/Popup3DLayer.js';
@@ -11,10 +12,13 @@ import type {
   OcgLayerInfo,
   PageOverlayData,
   PdfOutlineNode,
+  ReaderTheme,
+  ScaleMode,
   SearchHighlightTarget,
   ViewerLabels,
 } from '../types.js';
 import { getHiddenOcgKey, normalizeVisibility } from '../visibility.js';
+import { useViewerShortcuts } from './useKeyboardShortcuts.js';
 
 export interface PageDimensions {
   page: number;
@@ -33,6 +37,26 @@ export interface ContinuousPdfViewerProps {
   source: Uint8Array | string;
   /** Zoom scale factor. @default 1.2 */
   scale?: number;
+  /** Responsive scale mode (`number | 'fit-width' | 'fit-page' | 'auto'`). Overrides `scale` when set to a fit keyword. */
+  scaleMode?: ScaleMode;
+  /** Optional explicit clockwise rotation in degrees (`0 | 90 | 180 | 270`). */
+  rotation?: number;
+  /** Reader appearance theme. @default 'light' */
+  theme?: ReaderTheme;
+  /** Preserve true colors on lifted 2.5D figure pop-ups in dark/midnight themes. @default true */
+  preserveFigureColors?: boolean;
+  /** Enable built-in keyboard shortcuts (`+`/`-`/`0`, `r`/`R`, `Cmd/Ctrl+Z`, `Esc`). @default false */
+  enableShortcuts?: boolean;
+  /** Optional undo handler triggered by `Cmd/Ctrl+Z` when `enableShortcuts` is true. */
+  onUndo?: () => void;
+  /** Optional redo handler triggered by `Cmd/Ctrl+Shift+Z` when `enableShortcuts` is true. */
+  onRedo?: () => void;
+  /** Optional zoom shortcut handler when `enableShortcuts` is true. */
+  onZoomChange?: (action: 'in' | 'out' | 'reset') => void;
+  /** Optional rotation shortcut handler when `enableShortcuts` is true. */
+  onRotationChange?: (direction: 'cw' | 'ccw') => void;
+  /** Optional Escape handler when `enableShortcuts` is true. */
+  onEscape?: () => void;
   /** Explicit URL to `pdf.worker.min.mjs` (recommended for Vite/Next.js bundlers). */
   workerSrc?: string;
   pageDimensions?: PageDimensions[];
@@ -69,6 +93,7 @@ interface PageSlotProps {
   doc: LayeredPdfDocument;
   pageNumber: number;
   scale: number;
+  rotation?: number;
   width: number;
   height: number;
   isActive: boolean;
@@ -91,6 +116,7 @@ const ContinuousPageSlot: React.FC<PageSlotProps> = ({
   doc,
   pageNumber,
   scale,
+  rotation,
   width,
   height,
   isActive,
@@ -185,12 +211,13 @@ const ContinuousPageSlot: React.FC<PageSlotProps> = ({
       void pv.render(doc, {
         pageNumber,
         scale,
+        rotation,
         hiddenOcgIds: visibility.hiddenOcgIds,
       });
     }, 30);
 
     return () => window.clearTimeout(timer);
-  }, [isActive, doc, pageNumber, scale, hiddenOcgKey]);
+  }, [isActive, doc, pageNumber, scale, rotation, hiddenOcgKey]);
 
   // Keep imperative plugin callbacks fresh across page/state updates
   useEffect(() => {
@@ -287,6 +314,16 @@ const ContinuousPageSlot: React.FC<PageSlotProps> = ({
 export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
   source,
   scale = 1.2,
+  scaleMode,
+  rotation,
+  theme,
+  preserveFigureColors = true,
+  enableShortcuts = false,
+  onUndo,
+  onRedo,
+  onZoomChange,
+  onRotationChange,
+  onEscape,
   workerSrc,
   pageDimensions = [],
   overlaysByPage = {},
@@ -306,6 +343,11 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
   onDocumentLoaded,
   className,
 }) => {
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const [containerSize, setContainerSize] = useState<{ width: number; height: number }>({
+    width: 0,
+    height: 0,
+  });
   const [doc, setDoc] = useState<LayeredPdfDocument | null>(null);
   const docRef = useRef<LayeredPdfDocument | null>(null);
   const [numPages, setNumPages] = useState(0);
@@ -345,6 +387,46 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
     () => new Map(effectiveDimensions.map((d) => [d.page, d])),
     [effectiveDimensions],
   );
+
+  // Track host width/height for responsive fit-width / fit-page / auto scaleMode
+  useEffect(() => {
+    if (typeof scaleMode !== 'string' || typeof ResizeObserver === 'undefined') return;
+    const el = hostRef.current;
+    if (!el) return;
+    const update = () => {
+      setContainerSize({ width: el.clientWidth, height: el.clientHeight || window.innerHeight });
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [scaleMode, numPages]);
+
+  const effectiveScale = useMemo(() => {
+    if (scaleMode === undefined) return scale;
+    if (typeof scaleMode === 'number') return scaleMode;
+    if (containerSize.width <= 0) return scale;
+    const firstDim = effectiveDimensions[0] ?? { width: 612, height: 792 };
+    return computeEffectiveScale({
+      scaleMode,
+      containerWidth: containerSize.width,
+      containerHeight: containerSize.height,
+      pageWidth: firstDim.width,
+      pageHeight: firstDim.height,
+    });
+  }, [scale, scaleMode, containerSize.width, containerSize.height, effectiveDimensions]);
+
+  useViewerShortcuts({
+    enabled: enableShortcuts,
+    onZoomIn: onZoomChange ? () => onZoomChange('in') : undefined,
+    onZoomOut: onZoomChange ? () => onZoomChange('out') : undefined,
+    onResetZoom: onZoomChange ? () => onZoomChange('reset') : undefined,
+    onRotateCw: onRotationChange ? () => onRotationChange('cw') : undefined,
+    onRotateCcw: onRotationChange ? () => onRotationChange('ccw') : undefined,
+    onUndo,
+    onRedo,
+    onEscape,
+  });
 
   // Destroy loaded PDFDocumentProxy when component unmounts
   useEffect(() => {
@@ -503,7 +585,13 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
   if (!doc || numPages === 0) return null;
 
   return (
-    <div className={className} style={{ width: '100%', padding: '16px 0' }}>
+    <div
+      ref={hostRef}
+      className={className}
+      data-pdf-theme={theme}
+      data-pdf-preserve-images={preserveFigureColors ? 'true' : 'false'}
+      style={{ width: '100%', padding: '16px 0' }}
+    >
       {Array.from({ length: numPages }, (_, i) => i + 1).map((p) => {
         const d = dimMap.get(p);
         return (
@@ -511,7 +599,8 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
             key={p}
             doc={doc}
             pageNumber={p}
-            scale={scale}
+            scale={effectiveScale}
+            rotation={rotation}
             width={d?.width ?? 612}
             height={d?.height ?? 792}
             isActive={activePages.has(p)}

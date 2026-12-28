@@ -17,6 +17,59 @@ export class AnnotationExporter {
 export type AnnotationExportMode = 'flatten' | 'native' | 'both';
 
 // @public
+export class AnnotationHistory {
+    constructor(initial?: AnnotationSnapshot, options?: AnnotationHistoryOptions);
+    // (undocumented)
+    get canRedo(): boolean;
+    // (undocumented)
+    get canUndo(): boolean;
+    // (undocumented)
+    get current(): AnnotationSnapshot;
+    push(snapshot: AnnotationSnapshot): AnnotationSnapshot;
+    redo(): AnnotationSnapshot | null;
+    reset(snapshot: AnnotationSnapshot): AnnotationSnapshot;
+    // (undocumented)
+    get size(): number;
+    undo(): AnnotationSnapshot | null;
+}
+
+// @public (undocumented)
+export interface AnnotationHistoryOptions {
+    maxEntries?: number;
+}
+
+// @public
+export interface AnnotationSnapshot {
+    // (undocumented)
+    highlights: HighlightItem[];
+    // (undocumented)
+    inks: InkStrokeItem[];
+    // (undocumented)
+    notes: StickyNoteItem[];
+}
+
+// @public
+export function computeEffectiveScale(input: ComputeEffectiveScaleInput): number;
+
+// @public (undocumented)
+export interface ComputeEffectiveScaleInput {
+    // (undocumented)
+    containerHeight: number;
+    // (undocumented)
+    containerWidth: number;
+    maxScale?: number;
+    minScale?: number;
+    paddingX?: number;
+    paddingY?: number;
+    // (undocumented)
+    pageHeight: number;
+    // (undocumented)
+    pageWidth: number;
+    // (undocumented)
+    scaleMode: ScaleMode;
+}
+
+// @public
 export class CoordinateMapper {
     // (undocumented)
     static clamp01(value: number): number;
@@ -80,6 +133,9 @@ export interface CreateLayeredPdfViewerOptions {
     visibility?: LayerVisibilityInput;
     workerSrc?: string;
 }
+
+// @public
+export function createThumbnailView(doc: LayeredPdfDocument, pageNumber: number, options?: ThumbnailViewOptions): Promise<HTMLCanvasElement>;
 
 // @public (undocumented)
 export interface CropBox {
@@ -149,6 +205,9 @@ export interface FacetStyleConfig {
 // @public
 export function getHiddenOcgKey(hiddenOcgIds?: Iterable<string>): string;
 
+// @public
+export function getSpreadPages(pageNumber: number, numPages: number, spreadMode?: PageSpreadMode): number[];
+
 // @public (undocumented)
 export type HighlightDensityMode = 'minimal' | 'clean' | 'full';
 
@@ -180,6 +239,7 @@ export interface InkStrokeItem {
     page: number;
     // (undocumented)
     points: NormPoint[];
+    pressures?: number[];
     // (undocumented)
     strokeWidth?: number;
 }
@@ -339,6 +399,29 @@ export interface LoadDocumentOptions {
     workerSrc?: string;
 }
 
+// @public
+export class LruBitmapCache<K, V> {
+    constructor(options?: LruBitmapCacheOptions<K, V>);
+    // (undocumented)
+    clear(): void;
+    // (undocumented)
+    delete(key: K): boolean;
+    // (undocumented)
+    get(key: K): V | undefined;
+    // (undocumented)
+    has(key: K): boolean;
+    // (undocumented)
+    set(key: K, value: V): void;
+    // (undocumented)
+    get size(): number;
+}
+
+// @public (undocumented)
+export interface LruBitmapCacheOptions<K, V> {
+    maxEntries?: number;
+    onEvict?: (key: K, value: V) => void;
+}
+
 // @public (undocumented)
 export interface MarkdownExportInput {
     // (undocumented)
@@ -440,6 +523,9 @@ export interface PageOverlayData {
 // @public (undocumented)
 export type PageRotation = 0 | 90 | 180 | 270;
 
+// @public
+export type PageSpreadMode = 'single' | 'two-page';
+
 // @public (undocumented)
 export interface ParagraphGlossItem {
     // (undocumented)
@@ -537,6 +623,9 @@ export interface Popup3DRegion {
     title: string;
 }
 
+// @public
+export type ReaderTheme = 'light' | 'sepia' | 'dark' | 'midnight';
+
 // @public (undocumented)
 export function rectOverlapRatio(a: NormRect, b: NormRect): number;
 
@@ -551,6 +640,9 @@ export type RhetoricalFacet = 'definition' | 'warning' | 'mechanism' | 'example'
 
 // @public
 export function sanitizeWinAnsiText(text: string): string;
+
+// @public
+export type ScaleMode = number | 'fit-width' | 'fit-page' | 'auto';
 
 // @public (undocumented)
 export interface SearchHighlightTarget {
@@ -588,6 +680,7 @@ export interface SvgOverlayCallbacks {
     onHighlightHover?: (item: HighlightItem | null, anchorEl: Element | null) => void;
     // (undocumented)
     onInkComplete?: (page: number, points: NormPoint[]) => void;
+    onInkCompleteWithPressure?: (page: number, points: NormPoint[], pressures: number[]) => void;
     // (undocumented)
     onMarkKeywordComplete?: (page: number, normRects: NormRect[], term: string) => void;
     // (undocumented)
@@ -653,6 +746,13 @@ export class SvgOverlayLayer implements LayerPlugin {
     unmount(): void;
     // (undocumented)
     update(context: PageLayerContext): void;
+}
+
+// @public (undocumented)
+export interface ThumbnailViewOptions {
+    cache?: LruBitmapCache<string, HTMLCanvasElement>;
+    rotation?: number;
+    width?: number;
 }
 
 // @public

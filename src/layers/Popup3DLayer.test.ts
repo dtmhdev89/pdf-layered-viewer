@@ -11,6 +11,8 @@ interface FakeEl {
   width: number;
   height: number;
   classList: { add: (...cls: string[]) => void };
+  attrs: Record<string, string>;
+  setAttribute: (k: string, v: string) => void;
   appendChild: (child: FakeEl) => FakeEl;
   insertBefore: (child: FakeEl, ref: FakeEl | null) => FakeEl;
   addEventListener: (ev: string, fn: (e: unknown) => void) => void;
@@ -46,6 +48,10 @@ function makeEl(tag: string, tracker: { createdCanvases: number; toDataUrlCalls:
     width: 0,
     height: 0,
     classList: { add: () => undefined },
+    attrs: {},
+    setAttribute(k: string, v: string) {
+      this.attrs[k] = v;
+    },
     appendChild(child: FakeEl) {
       this.children.push(child);
       return child;
@@ -109,6 +115,9 @@ describe('Popup3DLayer lazy bitmap crop', () => {
 
     const container = pageEl.children[0];
     const card = container.children[0];
+    expect(card.attrs.role).toBe('button');
+    expect(card.attrs.tabindex).toBe('0');
+    expect(card.attrs['aria-label']).toContain('Fig 1');
 
     // Hover creates cropped canvas but does NOT encode PNG base64
     card.trigger('mouseenter');

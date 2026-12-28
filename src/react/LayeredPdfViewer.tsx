@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { computeEffectiveScale, getSpreadPages } from '../core/layout.js';
 import { LayeredPdfDocument } from '../core/LayeredPdfDocument.js';
 import { LayeredPdfPageView } from '../core/LayeredPdfPageView.js';
 import { Popup3DLayer, type Popup3DCallbacks } from '../layers/Popup3DLayer.js';
@@ -11,14 +12,18 @@ import type {
   LayerVisibilityInput,
   OcgLayerInfo,
   PageKeywordItem,
+  PageSpreadMode,
   ParagraphGlossItem,
   PdfOutlineNode,
   Popup3DRegion,
+  ReaderTheme,
+  ScaleMode,
   SearchHighlightTarget,
   StickyNoteItem,
   ViewerLabels,
 } from '../types.js';
 import { getHiddenOcgKey, normalizeVisibility } from '../visibility.js';
+import { useViewerShortcuts } from './useKeyboardShortcuts.js';
 
 export interface LayeredPdfViewerProps {
   /** PDF URL string or binary `Uint8Array`. */
@@ -29,6 +34,31 @@ export interface LayeredPdfViewerProps {
   defaultPage?: number;
   /** Zoom scale factor. @default 1.2 */
   scale?: number;
+  /**
+   * Responsive scale mode (`number | 'fit-width' | 'fit-page' | 'auto'`).
+   * Overrides `scale` when set to a fit keyword using `ResizeObserver`.
+   */
+  scaleMode?: ScaleMode;
+  /** Optional explicit clockwise rotation in degrees (`0 | 90 | 180 | 270`). */
+  rotation?: number;
+  /** Reader appearance theme. @default 'light' */
+  theme?: ReaderTheme;
+  /** Preserve true colors on lifted 2.5D figure pop-ups in dark/midnight themes. @default true */
+  preserveFigureColors?: boolean;
+  /** Page spread layout (`'single'` or `'two-page'`). @default 'single' */
+  spread?: PageSpreadMode;
+  /** Enable built-in keyboard shortcuts (`j`/`k`, `PageUp`/`PageDown`, `+`/`-`/`0`, `r`/`R`, `Cmd/Ctrl+Z`, `Esc`). @default false */
+  enableShortcuts?: boolean;
+  /** Optional undo handler triggered by `Cmd/Ctrl+Z` when `enableShortcuts` is true. */
+  onUndo?: () => void;
+  /** Optional redo handler triggered by `Cmd/Ctrl+Shift+Z` when `enableShortcuts` is true. */
+  onRedo?: () => void;
+  /** Optional zoom shortcut handler when `enableShortcuts` is true. */
+  onZoomChange?: (action: 'in' | 'out' | 'reset') => void;
+  /** Optional rotation shortcut handler when `enableShortcuts` is true. */
+  onRotationChange?: (direction: 'cw' | 'ccw') => void;
+  /** Optional Escape handler when `enableShortcuts` is true. */
+  onEscape?: () => void;
   /** Explicit URL to `pdf.worker.min.mjs` (recommended for Vite/Next.js bundlers). */
   workerSrc?: string;
   highlights?: HighlightItem[];
@@ -66,8 +96,8 @@ export interface LayeredPdfViewerProps {
 }
 
 /**
- * Single-page layered PDF viewer component (thin React adapter over `LayeredPdfPageView`).
- * Works out of the box with just `source`.
+ * Single-page (or two-page spread) layered PDF viewer component.
+ * Thin React adapter over `LayeredPdfPageView`. Works out of the box with just `source`.
  *
  * @example
  * ```tsx
@@ -84,6 +114,17 @@ export const LayeredPdfViewer: React.FC<LayeredPdfViewerProps> = ({
   pageNumber,
   defaultPage = 1,
   scale = 1.2,
+  scaleMode,
+  rotation,
+  theme,
+  preserveFigureColors = true,
+  spread = 'single',
+  enableShortcuts = false,
+  onUndo,
+  onRedo,
+  onZoomChange,
+  onRotationChange,
+  onEscape,
   workerSrc,
   highlights = [],
   notes = [],
@@ -107,16 +148,29 @@ export const LayeredPdfViewer: React.FC<LayeredPdfViewerProps> = ({
   className,
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
+  const slot1Ref = useRef<HTMLDivElement | null>(null);
+  const slot2Ref = useRef<HTMLDivElement | null>(null);
   const docRef = useRef<LayeredPdfDocument | null>(null);
   const numPagesRef = useRef<number>(0);
-  const pageViewRef = useRef<LayeredPdfPageView | null>(null);
-  const svgLayerRef = useRef<SvgOverlayLayer | null>(null);
-  const popupLayerRef = useRef<Popup3DLayer | null>(null);
+  const pageView1Ref = useRef<LayeredPdfPageView | null>(null);
+  const pageView2Ref = useRef<LayeredPdfPageView | null>(null);
+  const svgLayer1Ref = useRef<SvgOverlayLayer | null>(null);
+  const svgLayer2Ref = useRef<SvgOverlayLayer | null>(null);
+  const popupLayer1Ref = useRef<Popup3DLayer | null>(null);
+  const popupLayer2Ref = useRef<Popup3DLayer | null>(null);
   const [internalPage, setInternalPage] = useState<number>(Math.max(1, defaultPage));
   const resolvedPage = pageNumber ?? internalPage;
   const prevPageRef = useRef<number>(resolvedPage);
   const [docReady, setDocReady] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [containerSize, setContainerSize] = useState<{ width: number; height: number }>({
+    width: 0,
+    height: 0,
+  });
+  const [basePageDims, setBasePageDims] = useState<{ width: number; height: number }>({
+    width: 612,
+    height: 792,
+  });
 
   const onTurnRef = useRef(onPageTurnRequest);
   onTurnRef.current = onPageTurnRequest;
@@ -127,7 +181,6 @@ export const LayeredPdfViewer: React.FC<LayeredPdfViewerProps> = ({
   const isControlledPageRef = useRef(pageNumber !== undefined);
   isControlledPageRef.current = pageNumber !== undefined;
 
-  // Stabilize normalized visibility across inline object/array renders
   const semanticHighlights = visibility?.semanticHighlights ?? true;
   const stickyNotes = visibility?.stickyNotes ?? true;
   const inkStrokes = visibility?.inkStrokes ?? true;
@@ -145,6 +198,65 @@ export const LayeredPdfViewer: React.FC<LayeredPdfViewerProps> = ({
       }),
     [semanticHighlights, stickyNotes, inkStrokes, popup3d, hiddenOcgKey],
   );
+
+  const turnPage = (dir: 'next' | 'prev') => {
+    if (onTurnRef.current) {
+      onTurnRef.current(dir);
+      return;
+    }
+    if (!isControlledPageRef.current) {
+      const step = spread === 'two-page' ? 2 : 1;
+      setInternalPage((prev) => {
+        const maxPage = Math.max(1, numPagesRef.current);
+        const next =
+          dir === 'next' ? Math.min(maxPage, prev + step) : Math.max(1, prev - step);
+        if (next !== prev) onPageChangeRef.current?.(next);
+        return next;
+      });
+    }
+  };
+
+  useViewerShortcuts({
+    enabled: enableShortcuts,
+    onNextPage: () => turnPage('next'),
+    onPrevPage: () => turnPage('prev'),
+    onZoomIn: onZoomChange ? () => onZoomChange('in') : undefined,
+    onZoomOut: onZoomChange ? () => onZoomChange('out') : undefined,
+    onResetZoom: onZoomChange ? () => onZoomChange('reset') : undefined,
+    onRotateCw: onRotationChange ? () => onRotationChange('cw') : undefined,
+    onRotateCcw: onRotationChange ? () => onRotationChange('ccw') : undefined,
+    onUndo,
+    onRedo,
+    onEscape,
+  });
+
+  // Track host container size for responsive fit-width / fit-page / auto scaleMode
+  useEffect(() => {
+    if (typeof scaleMode !== 'string' || typeof ResizeObserver === 'undefined') return;
+    const el = hostRef.current;
+    if (!el) return;
+    const update = () => {
+      setContainerSize({ width: el.clientWidth, height: el.clientHeight || window.innerHeight });
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [scaleMode]);
+
+  const effectiveScale = useMemo(() => {
+    if (scaleMode === undefined) return scale;
+    if (typeof scaleMode === 'number') return scaleMode;
+    if (containerSize.width <= 0) return scale;
+    const pageWidth = spread === 'two-page' ? basePageDims.width * 2 + 20 : basePageDims.width;
+    return computeEffectiveScale({
+      scaleMode,
+      containerWidth: containerSize.width,
+      containerHeight: containerSize.height,
+      pageWidth,
+      pageHeight: basePageDims.height,
+    });
+  }, [scale, scaleMode, containerSize.width, containerSize.height, basePageDims, spread]);
 
   // Destroy loaded PDFDocumentProxy when component unmounts
   useEffect(() => {
@@ -193,9 +305,9 @@ export const LayeredPdfViewer: React.FC<LayeredPdfViewerProps> = ({
     };
   }, [source, workerSrc]);
 
-  // Mount page view + layer plugins once host container exists
+  // Mount primary page view + plugins once slot exists
   useEffect(() => {
-    if (!hostRef.current) return;
+    if (!slot1Ref.current) return;
     const svgLayer = new SvgOverlayLayer(
       {
         highlights,
@@ -221,72 +333,154 @@ export const LayeredPdfViewer: React.FC<LayeredPdfViewerProps> = ({
       callbacks,
       labels?.popup3dBadge,
     );
-    const pageView = new LayeredPdfPageView(hostRef.current, [svgLayer, popupLayer], {
-      onPageTurnRequest: (dir) => {
-        if (onTurnRef.current) {
-          onTurnRef.current(dir);
-          return;
-        }
-        if (!isControlledPageRef.current) {
-          setInternalPage((prev) => {
-            const maxPage = Math.max(1, numPagesRef.current);
-            const next = dir === 'next' ? Math.min(maxPage, prev + 1) : Math.max(1, prev - 1);
-            if (next !== prev) onPageChangeRef.current?.(next);
-            return next;
-          });
-        }
-      },
+    const pageView = new LayeredPdfPageView(slot1Ref.current, [svgLayer, popupLayer], {
+      onPageTurnRequest: (dir) => turnPage(dir),
       dragNextPageTitle: labels?.dragNextPageTitle,
       dragPrevPageTitle: labels?.dragPrevPageTitle,
     });
 
-    svgLayerRef.current = svgLayer;
-    popupLayerRef.current = popupLayer;
-    pageViewRef.current = pageView;
+    svgLayer1Ref.current = svgLayer;
+    popupLayer1Ref.current = popupLayer;
+    pageView1Ref.current = pageView;
 
     return () => {
       pageView.destroy();
-      pageViewRef.current = null;
-      svgLayerRef.current = null;
-      popupLayerRef.current = null;
+      pageView1Ref.current = null;
+      svgLayer1Ref.current = null;
+      popupLayer1Ref.current = null;
     };
   }, []);
 
-  // Re-render base canvas & TextLayer when page, scale, doc, or OCG visibility changes
+  const spreadPages = useMemo(
+    () => getSpreadPages(resolvedPage, Math.max(1, numPagesRef.current), spread),
+    [resolvedPage, docReady, spread],
+  );
+  const hasSecondPage = spreadPages.length === 2;
+
+  // Mount/unmount second page view dynamically for two-page spread mode
+  useEffect(() => {
+    if (!hasSecondPage || !slot2Ref.current) {
+      pageView2Ref.current?.destroy();
+      pageView2Ref.current = null;
+      svgLayer2Ref.current = null;
+      popupLayer2Ref.current = null;
+      return;
+    }
+
+    const svgLayer = new SvgOverlayLayer(
+      {
+        highlights,
+        notes,
+        inks,
+        pageKeywords,
+        paragraphGlosses,
+        activeGlossId,
+        activeKeywordId,
+        activeConceptId,
+        highlightDensity,
+        showAllTopicSentences,
+        visibility: normalizedVisibility,
+        tool,
+        searchHighlight,
+        labels,
+      },
+      callbacks,
+    );
+    const popupLayer = new Popup3DLayer(
+      popup3dRegions,
+      normalizedVisibility.popup3d,
+      callbacks,
+      labels?.popup3dBadge,
+    );
+    const pageView = new LayeredPdfPageView(slot2Ref.current, [svgLayer, popupLayer], {
+      onPageTurnRequest: (dir) => turnPage(dir),
+      dragNextPageTitle: labels?.dragNextPageTitle,
+      dragPrevPageTitle: labels?.dragPrevPageTitle,
+    });
+
+    svgLayer2Ref.current = svgLayer;
+    popupLayer2Ref.current = popupLayer;
+    pageView2Ref.current = pageView;
+
+    return () => {
+      pageView.destroy();
+      pageView2Ref.current = null;
+      svgLayer2Ref.current = null;
+      popupLayer2Ref.current = null;
+    };
+  }, [hasSecondPage]);
+
+  // Measure base dimensions of active page for responsive fit-width / fit-page
   useEffect(() => {
     const doc = docRef.current;
-    const pageView = pageViewRef.current;
-    if (!doc || !pageView || docReady === 0) return;
+    if (!doc || docReady === 0 || typeof scaleMode !== 'string') return;
+    let cancelled = false;
+    void doc.getPage(spreadPages[0]).then((page) => {
+      if (cancelled) return;
+      const vp = page.getViewport({
+        scale: 1,
+        ...(rotation !== undefined ? { rotation } : {}),
+      });
+      setBasePageDims({ width: vp.width, height: vp.height });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [docReady, spreadPages[0], rotation, scaleMode]);
 
-    const clampedPage = Math.min(Math.max(1, resolvedPage), Math.max(1, doc.numPages));
+  // Re-render base canvas & TextLayer when page, scale, rotation, doc, or OCG visibility changes
+  useEffect(() => {
+    const doc = docRef.current;
+    const pv1 = pageView1Ref.current;
+    if (!doc || !pv1 || docReady === 0) return;
+
+    const primaryPage = spreadPages[0];
     const prevPage = prevPageRef.current;
-    prevPageRef.current = clampedPage;
-    if (prevPage !== clampedPage) {
-      const snap = pageView.captureSnapshot();
+    prevPageRef.current = primaryPage;
+    if (prevPage !== primaryPage) {
+      const snap = pv1.captureSnapshot();
       if (snap) {
-        pageView.playPageTurnAnimation(snap, clampedPage > prevPage ? 'next' : 'prev');
+        pv1.playPageTurnAnimation(snap, primaryPage > prevPage ? 'next' : 'prev');
       }
     }
 
     const timer = window.setTimeout(() => {
-      void pageView.render(doc, {
-        pageNumber: clampedPage,
-        scale,
+      void pv1.render(doc, {
+        pageNumber: primaryPage,
+        scale: effectiveScale,
+        rotation,
         hiddenOcgIds: normalizedVisibility.hiddenOcgIds,
       });
+      if (spreadPages[1] && pageView2Ref.current) {
+        void pageView2Ref.current.render(doc, {
+          pageNumber: spreadPages[1],
+          scale: effectiveScale,
+          rotation,
+          hiddenOcgIds: normalizedVisibility.hiddenOcgIds,
+        });
+      }
     }, 45);
 
     return () => window.clearTimeout(timer);
-  }, [docReady, resolvedPage, scale, hiddenOcgKey, normalizedVisibility]);
+  }, [
+    docReady,
+    spreadPages[0],
+    spreadPages[1],
+    effectiveScale,
+    rotation,
+    hiddenOcgKey,
+    normalizedVisibility,
+  ]);
 
   // Keep imperative plugin callbacks fresh (avoid stale closures after initial mount)
   useEffect(() => {
-    svgLayerRef.current?.setCallbacks(callbacks);
-  }, [callbacks]);
+    svgLayer1Ref.current?.setCallbacks(callbacks);
+    svgLayer2Ref.current?.setCallbacks(callbacks);
+  }, [callbacks, hasSecondPage]);
 
   // Fast overlay updates without re-rendering PDF Canvas
   useEffect(() => {
-    svgLayerRef.current?.setData({
+    const data = {
       highlights,
       notes,
       inks,
@@ -301,9 +495,13 @@ export const LayeredPdfViewer: React.FC<LayeredPdfViewerProps> = ({
       tool,
       searchHighlight,
       labels,
-    });
-    popupLayerRef.current?.setBadgeFormatter(labels?.popup3dBadge);
-    popupLayerRef.current?.setState(popup3dRegions, normalizedVisibility.popup3d);
+    };
+    svgLayer1Ref.current?.setData(data);
+    svgLayer2Ref.current?.setData(data);
+    popupLayer1Ref.current?.setBadgeFormatter(labels?.popup3dBadge);
+    popupLayer1Ref.current?.setState(popup3dRegions, normalizedVisibility.popup3d);
+    popupLayer2Ref.current?.setBadgeFormatter(labels?.popup3dBadge);
+    popupLayer2Ref.current?.setState(popup3dRegions, normalizedVisibility.popup3d);
   }, [
     highlights,
     notes,
@@ -320,6 +518,7 @@ export const LayeredPdfViewer: React.FC<LayeredPdfViewerProps> = ({
     tool,
     searchHighlight,
     labels,
+    hasSecondPage,
   ]);
 
   if (error) {
@@ -330,5 +529,18 @@ export const LayeredPdfViewer: React.FC<LayeredPdfViewerProps> = ({
     );
   }
 
-  return <div ref={hostRef} className={className} style={{ width: '100%', padding: '16px 0' }} />;
+  return (
+    <div
+      ref={hostRef}
+      className={className}
+      data-pdf-theme={theme}
+      data-pdf-preserve-images={preserveFigureColors ? 'true' : 'false'}
+      style={{ width: '100%', padding: '16px 0' }}
+    >
+      <div className={hasSecondPage ? 'cr-pdf-spread' : undefined}>
+        <div ref={slot1Ref} />
+        {hasSecondPage && <div ref={slot2Ref} />}
+      </div>
+    </div>
+  );
 };

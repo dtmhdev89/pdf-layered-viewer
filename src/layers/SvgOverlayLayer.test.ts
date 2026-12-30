@@ -1,12 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   DEFAULT_FACET_STYLES,
   extractSelectionNormRects,
   rectOverlapRatio,
   rectsOverlapList,
   resolveFacetStyle,
+  SvgOverlayLayer,
 } from './SvgOverlayLayer.js';
-import type { NormRect, RhetoricalFacet } from '../types.js';
+import type { LayerVisibilityState, NormRect, RhetoricalFacet } from '../types.js';
 
 describe('SvgOverlayLayer helpers', () => {
   describe('rectOverlapRatio', () => {
@@ -171,5 +172,163 @@ describe('SvgOverlayLayer helpers', () => {
       expect(result!.rects[1][2]).toBe(1); // clamped from 1.6
       expect(result!.rects[1][3]).toBeCloseTo(0.65, 5);
     });
+  });
+});
+
+describe('SvgOverlayLayer streaming diff updates', () => {
+  interface FakeEl {
+    tagName: string;
+    dataset: Record<string, string>;
+    style: Record<string, string>;
+    classList: { add: (c: string) => void; contains: (c: string) => boolean };
+    attrs: Record<string, string>;
+    children: FakeEl[];
+    parent: FakeEl | null;
+    textContent: string;
+    title: string;
+    type?: string;
+    setAttribute: (k: string, v: string) => void;
+    getAttribute: (k: string) => string | undefined;
+    appendChild: (child: FakeEl) => FakeEl;
+    remove: () => void;
+    addEventListener: () => void;
+    removeEventListener: () => void;
+    querySelectorAll: () => FakeEl[];
+    getBoundingClientRect: () => DOMRect;
+  }
+
+  function makeFakeEl(tagName: string): FakeEl {
+    const classes = new Set<string>();
+    const el: FakeEl = {
+      tagName,
+      dataset: {},
+      style: {},
+      classList: {
+        add: (c) => classes.add(c),
+        contains: (c) => classes.has(c),
+      },
+      attrs: {},
+      children: [],
+      parent: null,
+      textContent: '',
+      title: '',
+      setAttribute(k, v) {
+        el.attrs[k] = v;
+      },
+      getAttribute(k) {
+        return el.attrs[k];
+      },
+      appendChild(child) {
+        child.parent = el;
+        el.children.push(child);
+        return child;
+      },
+      remove() {
+        if (!el.parent) return;
+        el.parent.children = el.parent.children.filter((c) => c !== el);
+        el.parent = null;
+      },
+      addEventListener() {},
+      removeEventListener() {},
+      querySelectorAll() {
+        return [];
+      },
+      getBoundingClientRect() {
+        return { left: 0, top: 0, right: 600, bottom: 800, width: 600, height: 800 } as DOMRect;
+      },
+    };
+    return el;
+  }
+
+  const DEFAULT_VIS: LayerVisibilityState = {
+    semanticHighlights: true,
+    stickyNotes: true,
+    inkStrokes: true,
+    popup3d: true,
+    hiddenOcgIds: new Set(),
+  };
+
+  const origDoc = globalThis.document;
+
+  beforeEach(() => {
+    (globalThis as unknown as { document: unknown }).document = {
+      createElement: (tag: string) => makeFakeEl(tag),
+      createElementNS: (_ns: string, tag: string) => makeFakeEl(tag),
+    };
+  });
+
+  afterEach(() => {
+    (globalThis as unknown as { document: unknown }).document = origDoc;
+  });
+
+  it('keeps unchanged highlight and gloss DOM nodes intact during upsert streaming', () => {
+    const pageEl = makeFakeEl('div');
+    const layer = new SvgOverlayLayer({
+      highlights: [{ id: 'hl-1', page: 1, rects: [[0.1, 0.1, 0.4, 0.14]] }],
+      notes: [],
+      inks: [],
+      paragraphGlosses: [],
+      visibility: DEFAULT_VIS,
+      tool: 'select',
+    });
+
+    layer.mount({
+      pageNumber: 1,
+      pageElement: pageEl as unknown as HTMLElement,
+      viewportWidth: 600,
+      viewportHeight: 800,
+      scale: 1,
+    });
+
+    const svgEl = pageEl.children[0];
+    const notesEl = pageEl.children[1];
+    const initialHlNode = svgEl.children.find((c) => c.dataset.overlayId === 'hl-1');
+    expect(initialHlNode).toBeDefined();
+
+    // Stream a new paragraph gloss — existing highlight DOM node MUST NOT be recreated
+    layer.upsertParagraphGloss({
+      id: 'g-1',
+      page: 1,
+      blockId: 'b1',
+      facet: 'definition',
+      rheme: 'First chunk',
+      anchorY: 0.25,
+      blockRect: [0.1, 0.2, 0.8, 0.3],
+    });
+    expect(svgEl.children.find((c) => c.dataset.overlayId === 'hl-1')).toBe(initialHlNode);
+    const g1Btn = notesEl.children.find((c) => c.dataset.overlayId === 'g-1');
+    expect(g1Btn).toBeDefined();
+    expect(g1Btn?.title).toContain('First chunk');
+
+    // Stream an update to g-1 — only g-1 button updates, hl-1 still untouched
+    layer.upsertParagraphGloss({
+      id: 'g-1',
+      page: 1,
+      blockId: 'b1',
+      facet: 'definition',
+      rheme: 'First chunk completed',
+      anchorY: 0.25,
+      blockRect: [0.1, 0.2, 0.8, 0.3],
+    });
+    expect(svgEl.children.find((c) => c.dataset.overlayId === 'hl-1')).toBe(initialHlNode);
+    const g1BtnUpdated = notesEl.children.find((c) => c.dataset.overlayId === 'g-1');
+    expect(g1BtnUpdated).not.toBe(g1Btn);
+    expect(g1BtnUpdated?.title).toContain('First chunk completed');
+
+    // Stream a keyword & remove it cleanly
+    layer.upsertPageKeyword({
+      id: 'kw-1',
+      page: 1,
+      term: 'attention',
+      rects: [[0.5, 0.5, 0.7, 0.54]],
+    });
+    expect(svgEl.children.find((c) => c.dataset.overlayId === 'kw-1')).toBeDefined();
+
+    layer.removeOverlayItem('keyword', 'kw-1');
+    expect(svgEl.children.find((c) => c.dataset.overlayId === 'kw-1')).toBeUndefined();
+    expect(svgEl.children.find((c) => c.dataset.overlayId === 'hl-1')).toBe(initialHlNode);
+
+    layer.unmount();
+    expect(pageEl.children).toHaveLength(0);
   });
 });

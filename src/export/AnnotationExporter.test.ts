@@ -259,4 +259,84 @@ describe('AnnotationExporter', () => {
     const annots = reloaded.getPages()[0].node.lookup(PDFName.of('Annots'), PDFArray);
     expect(annots.size()).toBe(1);
   });
+
+  it('preserves exact rotated CropBox coordinates in native annotations (pdf-lib / @cantoo/pdf-lib guard)', async () => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([600, 800]);
+    page.setCropBox(20, 40, 560, 720);
+    page.setRotation(degrees(90));
+    const originalBytes = await doc.save();
+
+    const exportedBytes = await AnnotationExporter.exportAnnotatedPdf({
+      originalPdfBytes: originalBytes,
+      mode: 'native',
+      highlights: [{ id: 'hl-rot', page: 1, rects: [[0, 0, 0.5, 0.25]] }],
+      notes: [],
+      inks: [],
+    });
+
+    const reloaded = await PDFDocument.load(exportedBytes);
+    const outPage = reloaded.getPages()[0];
+    expect(outPage.getRotation().angle).toBe(90);
+    const crop = outPage.getCropBox();
+    expect(crop).toEqual({ x: 20, y: 40, width: 560, height: 720 });
+
+    const annots = outPage.node.lookup(PDFName.of('Annots'), PDFArray);
+    expect(annots.size()).toBe(1);
+    const quad = annots.lookup(0, PDFDict).lookup(PDFName.of('QuadPoints'), PDFArray);
+    expect(quad.size()).toBe(8);
+  });
+
+  it('burns redactions alongside native annotations and throws on corrupted PDF bytes', async () => {
+    const originalBytes = await createSamplePdf(1);
+    const nativeOnly = await AnnotationExporter.exportAnnotatedPdf({
+      originalPdfBytes: originalBytes,
+      mode: 'native',
+      highlights: [{ id: 'h1', page: 1, rects: [[0.1, 0.1, 0.4, 0.15]] }],
+      notes: [],
+      inks: [],
+    });
+    const withRedaction = await AnnotationExporter.exportAnnotatedPdf({
+      originalPdfBytes: originalBytes,
+      mode: 'native',
+      highlights: [{ id: 'h1', page: 1, rects: [[0.1, 0.1, 0.4, 0.15]] }],
+      notes: [],
+      inks: [],
+      redactions: [{ id: 'r1', page: 1, rects: [[0.1, 0.5, 0.6, 0.6]], confirmed: true }],
+    });
+
+    expect(withRedaction.byteLength).toBeGreaterThan(nativeOnly.byteLength);
+    const reloaded = await PDFDocument.load(withRedaction);
+    expect(reloaded.getPages()[0].node.lookup(PDFName.of('Annots'), PDFArray).size()).toBe(1);
+
+    await expect(
+      AnnotationExporter.exportAnnotatedPdf({
+        originalPdfBytes: new Uint8Array([0, 1, 2, 3, 4]),
+        highlights: [],
+        notes: [],
+        inks: [],
+      }),
+    ).rejects.toThrow();
+  });
+
+  it('respects maxNoteLength=0 cleanly and skips text drawing without error', async () => {
+    const originalBytes = await createSamplePdf(1);
+    const exportedBytes = await AnnotationExporter.exportAnnotatedPdf({
+      originalPdfBytes: originalBytes,
+      maxNoteLength: 0,
+      highlights: [],
+      notes: [
+        {
+          id: 'n1',
+          page: 1,
+          position: [0.5, 0.5],
+          text: 'Should be clipped away',
+          createdAt: '2026-12-30T00:00:00Z',
+        },
+      ],
+      inks: [],
+    });
+    const reloaded = await PDFDocument.load(exportedBytes);
+    expect(reloaded.getPageCount()).toBe(1);
+  });
 });

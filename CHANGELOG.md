@@ -5,6 +5,19 @@ All notable changes to `pdf-layered-viewer` (formerly `@hieudev89/pdf-layered-vi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - 2026-12-29
+
+### Added
+- **Streaming overlay diff API (`SvgOverlayLayer`):** keyed DOM diffing keeps unchanged highlight, keyword, gloss, ink, and note nodes intact (and preserves live drawing strokes while streaming). Added `upsertHighlight()`, `upsertPageKeyword()`, `upsertParagraphGloss()`, and `removeOverlayItem()`.
+- **Full-text search engine (`PdfSearchController` & `foldDiacritics`):** lazy cached per-page text indexing with regex, case sensitivity, fuzzy edit-distance fallback, **Vietnamese diacritics-insensitive matching** (`đ`/`Đ` + tone marks), `nextMatch()` / `prevMatch()` wrap-around, `onProgress`, `maxResults`, and `toSearchHighlightTarget()`.
+- **Optional sub-path plugins (`pdf-layered-viewer/plugins`):** keeping core lean with three standalone modules:
+  - `RedactionLayer` — preview & confirmed redaction overlays with optional marquee drawing and ARIA support.
+  - `StampLayer` — draggable approval stamps and image signatures with rotation & signer metadata.
+  - `createMinimap()` / `computeMinimapRatio()` — document-wide density rail for highlights, notes, search hits, redactions, and stamps with click-to-jump navigation.
+- **Additive redaction burn-in (`AnnotationExporter`):** optional `redactions?: RedactionItem[]` renders solid opaque rectangles on exported PDFs.
+- **Styles:** minimal CSS for `.cr-pdf-minimap`, `.cr-pdf-redaction-box:focus-visible`, and `.cr-pdf-stamp-item:focus-visible`.
+- **Pre-`v1.0.0` contract tests:** added `LayeredPdfPageView.test.ts` (canvas/HiDPI, `page.render`, `TextLayer`, plugin lifecycle, `createThumbnailView`, and `viewer.css` rotation guard), `createViewer.test.ts`, and expanded `LayeredPdfDocument.test.ts` & `AnnotationExporter.test.ts`.
+
 ## [0.4.0] - 2026-12-28
 
 ### Added

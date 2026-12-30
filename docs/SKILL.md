@@ -60,6 +60,9 @@ Use this guide whenever integrating or modifying code that imports `pdf-layered-
 - **Interoperability:** use `W3CAnnotationAdapter.toW3C()`, `fromW3C()`, and `toMarkdown()` for W3C Web Annotation JSON-LD (`TextQuoteSelector`) and Obsidian/Notion Markdown exports.
 - **React helpers:** use `usePdfViewer()` and optional `<PdfToolbar viewer={viewer} />` from `pdf-layered-viewer/react`.
 - **Clickable PDF links:** mount `LinkLayer` (protocol-sanitized external URLs + internal page navigation) as a sibling `LayerPlugin` outside `.textLayer`.
+- **Full-text search (Vietnamese-friendly):** use `PdfSearchController.fromDocument(doc)` (supports `regex`, `fuzzy`, `ignoreDiacritics` defaulting to `true` including `đ`/`Đ`, `nextMatch()`, `prevMatch()`, and `toSearchHighlightTarget()`).
+- **Streaming AI overlays:** call `svgLayer.upsertHighlight(item)`, `upsertPageKeyword(item)`, `upsertParagraphGloss(item)`, or `removeOverlayItem(kind, id)` for O(Δ) keyed DOM updates without tearing down unchanged nodes or active ink strokes.
+- **Optional plugins subpath (`pdf-layered-viewer/plugins`):** import `RedactionLayer`, `StampLayer`, and `createMinimap` separately to keep the core bundle lean. Pass `redactions?: RedactionItem[]` to `AnnotationExporter.exportAnnotatedPdf()` for solid visual burn-in.
 - **Advanced `LayeredPdfDocument.load()` options:** supports `password`, `onPassword`, `cMapUrl`, `cMapPacked`, `standardFontDataUrl`, `httpHeaders`, `withCredentials`, and `onProgress`.
 
 ## Common Pitfalls

@@ -180,6 +180,7 @@ export interface ExportAnnotationsInput {
     notes: StickyNoteItem[];
     // (undocumented)
     originalPdfBytes: Uint8Array;
+    redactions?: RedactionItem[];
 }
 
 // @public (undocumented)
@@ -201,6 +202,9 @@ export interface FacetStyleConfig {
     // (undocumented)
     label: string;
 }
+
+// @public
+export function foldDiacritics(input: string): string;
 
 // @public
 export function getHiddenOcgKey(hiddenOcgIds?: Iterable<string>): string;
@@ -580,6 +584,55 @@ export interface PdfOutlineNode {
     title: string;
 }
 
+// @public
+export class PdfSearchController {
+    constructor(source: PdfSearchDataSource);
+    clearCache(): void;
+    // (undocumented)
+    get currentIndex(): number;
+    // (undocumented)
+    get currentMatch(): PdfSearchMatch | null;
+    static fromDocument(doc: LayeredPdfDocument): PdfSearchController;
+    // (undocumented)
+    get matches(): readonly PdfSearchMatch[];
+    nextMatch(): PdfSearchMatch | null;
+    prevMatch(): PdfSearchMatch | null;
+    reset(): void;
+    search(query: string, options?: PdfSearchOptions): Promise<PdfSearchMatch[]>;
+    toSearchHighlightTarget(match?: PdfSearchMatch | null): SearchHighlightTarget | null;
+}
+
+// @public (undocumented)
+export interface PdfSearchDataSource {
+    // (undocumented)
+    getPageText(pageNumber: number): Promise<SearchablePage>;
+    // (undocumented)
+    readonly numPages: number;
+}
+
+// @public (undocumented)
+export interface PdfSearchMatch {
+    context: string;
+    endOffset: number;
+    // (undocumented)
+    id: string;
+    page: number;
+    rects: NormRect[];
+    startOffset: number;
+    text: string;
+}
+
+// @public (undocumented)
+export interface PdfSearchOptions {
+    caseSensitive?: boolean;
+    fuzzy?: boolean;
+    ignoreDiacritics?: boolean;
+    maxDistance?: number;
+    maxResults?: number;
+    onProgress?: (indexedPages: number, totalPages: number) => void;
+    regex?: boolean;
+}
+
 // @public (undocumented)
 export interface Popup3DCallbacks {
     // (undocumented)
@@ -632,6 +685,17 @@ export function rectOverlapRatio(a: NormRect, b: NormRect): number;
 // @public (undocumented)
 export function rectsOverlapList(candidateRects: NormRect[], existingRects: NormRect[]): boolean;
 
+// @public
+export interface RedactionItem {
+    color?: string;
+    confirmed?: boolean;
+    // (undocumented)
+    id: string;
+    page: number;
+    reason?: string;
+    rects: NormRect[];
+}
+
 // @public (undocumented)
 export function resolveFacetStyle(facet: RhetoricalFacet, overrides?: Partial<Record<RhetoricalFacet, Partial<FacetStyleConfig>>>): FacetStyleConfig;
 
@@ -645,6 +709,28 @@ export function sanitizeWinAnsiText(text: string): string;
 export type ScaleMode = number | 'fit-width' | 'fit-page' | 'auto';
 
 // @public (undocumented)
+export interface SearchablePage {
+    height: number;
+    // (undocumented)
+    items: SearchableTextItem[];
+    // (undocumented)
+    page: number;
+    width: number;
+}
+
+// @public
+export interface SearchableTextItem {
+    // (undocumented)
+    height?: number;
+    normRect?: NormRect;
+    // (undocumented)
+    str: string;
+    transform?: number[];
+    // (undocumented)
+    width?: number;
+}
+
+// @public (undocumented)
 export interface SearchHighlightTarget {
     // (undocumented)
     blockNormRect?: NormRect;
@@ -652,6 +738,21 @@ export interface SearchHighlightTarget {
     page: number;
     // (undocumented)
     query: string;
+}
+
+// @public
+export interface StampItem {
+    color?: string;
+    // (undocumented)
+    id: string;
+    imageUrl?: string;
+    kind?: 'stamp' | 'signature';
+    label?: string;
+    normRect: NormRect;
+    page: number;
+    rotationDeg?: number;
+    signedAt?: string;
+    signer?: string;
 }
 
 // @public (undocumented)
@@ -738,6 +839,7 @@ export class SvgOverlayLayer implements LayerPlugin {
     readonly id = "svg-semantic-annotation-layer";
     // (undocumented)
     mount(context: PageLayerContext): void;
+    removeOverlayItem(kind: 'highlight' | 'keyword' | 'gloss' | 'ink' | 'note', id: string): void;
     // (undocumented)
     setCallbacks(callbacks: SvgOverlayCallbacks): void;
     // (undocumented)
@@ -746,6 +848,9 @@ export class SvgOverlayLayer implements LayerPlugin {
     unmount(): void;
     // (undocumented)
     update(context: PageLayerContext): void;
+    upsertHighlight(item: HighlightItem): void;
+    upsertPageKeyword(item: PageKeywordItem): void;
+    upsertParagraphGloss(item: ParagraphGlossItem): void;
 }
 
 // @public (undocumented)

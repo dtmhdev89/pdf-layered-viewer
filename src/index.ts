@@ -39,6 +39,15 @@ export {
   type ThumbnailViewOptions,
 } from './core/thumbnails.js';
 export {
+  PdfSearchController,
+  foldDiacritics,
+  type PdfSearchDataSource,
+  type PdfSearchMatch,
+  type PdfSearchOptions,
+  type SearchablePage,
+  type SearchableTextItem,
+} from './core/PdfSearchController.js';
+export {
   SvgOverlayLayer,
   DEFAULT_FACET_STYLES,
   extractSelectionNormRects,

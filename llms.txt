@@ -18,8 +18,9 @@ import 'pdf-layered-viewer/styles.css';
 
 ## Entry Points
 
-- `pdf-layered-viewer` — Core (`createLayeredPdfViewer`, `LayeredPdfDocument`, `LayeredPdfPageView`, `SvgOverlayLayer`, `Popup3DLayer`, `LinkLayer`, `CoordinateMapper`, `AnnotationExporter`, `W3CAnnotationAdapter`, `AnnotationHistory`, `LruBitmapCache`, `computeEffectiveScale`, `getSpreadPages`, `createThumbnailView`, `normalizeVisibility`)
+- `pdf-layered-viewer` — Core (`createLayeredPdfViewer`, `LayeredPdfDocument`, `LayeredPdfPageView`, `SvgOverlayLayer`, `Popup3DLayer`, `LinkLayer`, `CoordinateMapper`, `AnnotationExporter`, `W3CAnnotationAdapter`, `AnnotationHistory`, `LruBitmapCache`, `PdfSearchController`, `foldDiacritics`, `computeEffectiveScale`, `getSpreadPages`, `createThumbnailView`, `normalizeVisibility`)
 - `pdf-layered-viewer/react` — React adapters (`PdfViewer`, `LayeredPdfViewer`, `ContinuousPdfViewer`, `usePdfViewer`, `PdfToolbar`)
+- `pdf-layered-viewer/plugins` — Optional standalone plugins (`RedactionLayer`, `StampLayer`, `createMinimap`, `computeMinimapRatio`)
 - `pdf-layered-viewer/styles.css` — Required baseline `.textLayer` and overlay CSS
 
 ## 3-Tier API

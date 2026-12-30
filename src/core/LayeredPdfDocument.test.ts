@@ -200,4 +200,26 @@ describe('LayeredPdfDocument', () => {
       { page: 2, width: 842, height: 595 },
     ]);
   });
+
+  it('preserves existing GlobalWorkerOptions.workerSrc when workerSrc option is omitted', async () => {
+    mocks.GlobalWorkerOptions.workerSrc = '/preconfigured/worker.mjs';
+    const proxy = createMockProxy();
+    mocks.getDocument.mockReturnValue({ promise: Promise.resolve(proxy) });
+
+    await LayeredPdfDocument.load({ url: '/doc.pdf' });
+    expect(mocks.GlobalWorkerOptions.workerSrc).toBe('/preconfigured/worker.mjs');
+  });
+
+  it('handles null OCG groups and null outline safely (pdfjs-dist v6 resilience)', async () => {
+    const proxy = createMockProxy({
+      getOptionalContentConfig: vi.fn(async () => ({ getGroups: () => null })),
+      getOutline: vi.fn(async () => null),
+    });
+    mocks.getDocument.mockReturnValue({ promise: Promise.resolve(proxy) });
+
+    const doc = await LayeredPdfDocument.load({ url: '/minimal.pdf' });
+    expect(doc.getOcgLayers()).toEqual([]);
+    expect(await doc.getOutline()).toEqual([]);
+    expect(await doc.getOptionalContentConfigPromise(['x'])).toBeDefined();
+  });
 });

@@ -188,6 +188,15 @@ export class SvgOverlayLayer implements LayerPlugin {
   private activeInkPath: SVGPathElement | null = null;
   private marqueeStart: NormPoint | null = null;
   private marqueeRectEl: SVGRectElement | null = null;
+  private highlightNodes = new Map<string, { el: SVGGElement; sig: string }>();
+  private keywordNodes = new Map<string, { el: SVGGElement; sig: string }>();
+  private glossSvgNodes = new Map<string, { el: SVGGElement; sig: string }>();
+  private glossBtnNodes = new Map<string, { el: HTMLButtonElement; sig: string }>();
+  private inkNodes = new Map<string, { el: SVGPathElement; sig: string }>();
+  private noteNodes = new Map<string, { el: HTMLButtonElement; sig: string }>();
+  private searchGroupEl: SVGGElement | null = null;
+  private lastSearchSig = '';
+  private lastMountedPage: number | null = null;
   private onTextMouseUp = () => {
     if (this.data.tool !== 'markKeyword' || !this.context) return;
     const sel = window.getSelection();
@@ -204,6 +213,82 @@ export class SvgOverlayLayer implements LayerPlugin {
 
   setData(data: SvgOverlayData): void {
     this.data = data;
+    this.render();
+  }
+
+  /**
+   * Incrementally inserts or updates a single highlight item by `id` without
+   * rebuilding unchanged overlay DOM nodes (ideal for streaming LLM output).
+   */
+  upsertHighlight(item: HighlightItem): void {
+    const idx = this.data.highlights.findIndex((h) => h.id === item.id);
+    const highlights =
+      idx >= 0
+        ? this.data.highlights.map((h, i) => (i === idx ? item : h))
+        : [...this.data.highlights, item];
+    this.data = { ...this.data, highlights };
+    this.render();
+  }
+
+  /**
+   * Incrementally inserts or updates a single page keyword item by `id` without
+   * rebuilding unchanged overlay DOM nodes.
+   */
+  upsertPageKeyword(item: PageKeywordItem): void {
+    const list = this.data.pageKeywords ?? [];
+    const idx = list.findIndex((k) => k.id === item.id);
+    const pageKeywords =
+      idx >= 0 ? list.map((k, i) => (i === idx ? item : k)) : [...list, item];
+    this.data = { ...this.data, pageKeywords };
+    this.render();
+  }
+
+  /**
+   * Incrementally inserts or updates a single paragraph gloss item by `id` without
+   * rebuilding unchanged overlay DOM nodes (ideal for streaming AI summaries).
+   */
+  upsertParagraphGloss(item: ParagraphGlossItem): void {
+    const list = this.data.paragraphGlosses ?? [];
+    const idx = list.findIndex((g) => g.id === item.id);
+    const paragraphGlosses =
+      idx >= 0 ? list.map((g, i) => (i === idx ? item : g)) : [...list, item];
+    this.data = { ...this.data, paragraphGlosses };
+    this.render();
+  }
+
+  /**
+   * Removes a single overlay item by category and `id`, triggering an O(Δ) DOM diff.
+   */
+  removeOverlayItem(
+    kind: 'highlight' | 'keyword' | 'gloss' | 'ink' | 'note',
+    id: string,
+  ): void {
+    switch (kind) {
+      case 'highlight':
+        this.data = {
+          ...this.data,
+          highlights: this.data.highlights.filter((h) => h.id !== id),
+        };
+        break;
+      case 'keyword':
+        this.data = {
+          ...this.data,
+          pageKeywords: (this.data.pageKeywords ?? []).filter((k) => k.id !== id),
+        };
+        break;
+      case 'gloss':
+        this.data = {
+          ...this.data,
+          paragraphGlosses: (this.data.paragraphGlosses ?? []).filter((g) => g.id !== id),
+        };
+        break;
+      case 'ink':
+        this.data = { ...this.data, inks: this.data.inks.filter((i) => i.id !== id) };
+        break;
+      case 'note':
+        this.data = { ...this.data, notes: this.data.notes.filter((n) => n.id !== id) };
+        break;
+    }
     this.render();
   }
 
@@ -260,8 +345,28 @@ export class SvgOverlayLayer implements LayerPlugin {
     this.render();
   }
 
+  private clearKeyedCaches(): void {
+    for (const { el } of this.highlightNodes.values()) el.remove();
+    this.highlightNodes.clear();
+    for (const { el } of this.keywordNodes.values()) el.remove();
+    this.keywordNodes.clear();
+    for (const { el } of this.glossSvgNodes.values()) el.remove();
+    this.glossSvgNodes.clear();
+    for (const { el } of this.glossBtnNodes.values()) el.remove();
+    this.glossBtnNodes.clear();
+    for (const { el } of this.inkNodes.values()) el.remove();
+    this.inkNodes.clear();
+    for (const { el } of this.noteNodes.values()) el.remove();
+    this.noteNodes.clear();
+    this.searchGroupEl?.remove();
+    this.searchGroupEl = null;
+    this.lastSearchSig = '';
+    this.lastMountedPage = null;
+  }
+
   unmount(): void {
     this.context?.pageElement.removeEventListener('mouseup', this.onTextMouseUp);
+    this.clearKeyedCaches();
     this.svgEl?.remove();
     this.notesContainerEl?.remove();
     this.svgEl = null;
@@ -420,11 +525,26 @@ export class SvgOverlayLayer implements LayerPlugin {
             ? 'text'
             : 'default';
 
-    this.svgEl.innerHTML = '';
-    this.notesContainerEl.innerHTML = '';
+    if (this.lastMountedPage !== null && this.lastMountedPage !== pageNumber) {
+      this.clearKeyedCaches();
+    }
+    this.lastMountedPage = pageNumber;
+
+    const pruneMissing = <T extends Element>(
+      cache: Map<string, { el: T; sig: string }>,
+      keepIds: Set<string>,
+    ): void => {
+      for (const [id, entry] of cache) {
+        if (!keepIds.has(id)) {
+          entry.el.remove();
+          cache.delete(id);
+        }
+      }
+    };
 
     const renderedHighlightRects: NormRect[] = [];
     const seenConceptsOnPage = new Set<string>();
+    const activeHighlightIds = new Set<string>();
 
     if (visibility.semanticHighlights) {
       for (const hl of highlights) {
@@ -438,12 +558,33 @@ export class SvgOverlayLayer implements LayerPlugin {
           continue;
         }
         seenConceptsOnPage.add(conceptKey);
+        activeHighlightIds.add(hl.id);
+
+        for (const nr of hl.rects) {
+          renderedHighlightRects.push(CoordinateMapper.clampNormRect(nr));
+        }
+
+        const sig = JSON.stringify([
+          hl.rects,
+          hl.color ?? '',
+          hl.nodeKind ?? '',
+          hl.status ?? '',
+          hl.familiarity ?? '',
+          hl.label ?? '',
+          isSpotlit,
+          highlightDensity,
+          tool,
+        ]);
+        const cached = this.highlightNodes.get(hl.id);
+        if (cached && cached.sig === sig) continue;
+        if (cached) cached.el.remove();
 
         const accent = hl.color ?? NODE_KIND_COLORS[hl.nodeKind ?? 'concept'] ?? '#d97706';
         const isProposed = hl.status === 'proposed';
         const isFocus = hl.familiarity === 'focus';
 
         const g = document.createElementNS(SVG_NS, 'g');
+        g.dataset.overlayId = hl.id;
         g.style.pointerEvents = 'none';
 
         const bgRects: SVGRectElement[] = [];
@@ -461,7 +602,6 @@ export class SvgOverlayLayer implements LayerPlugin {
 
         for (const nr of hl.rects) {
           const clamped = CoordinateMapper.clampNormRect(nr);
-          renderedHighlightRects.push(clamped);
           const [x0, y0, x1, y1] = clamped;
 
           const rect = document.createElementNS(SVG_NS, 'rect');
@@ -520,11 +660,14 @@ export class SvgOverlayLayer implements LayerPlugin {
         }
 
         this.svgEl.appendChild(g);
+        this.highlightNodes.set(hl.id, { el: g, sig });
       }
     }
+    pruneMissing(this.highlightNodes, activeHighlightIds);
 
     // Page-level Keywords: Minimal Underline + First-Occurrence + De-overlapping + Hover-to-Spotlight
     const seenKeywordTerms = new Set<string>();
+    const activeKeywordIds = new Set<string>();
     for (const kw of pageKeywords) {
       if (kw.page !== pageNumber) continue;
       const normTerm = kw.term.trim().toLowerCase();
@@ -536,13 +679,29 @@ export class SvgOverlayLayer implements LayerPlugin {
         if (rectsOverlapList(kw.rects, renderedHighlightRects)) continue;
       }
       seenKeywordTerms.add(normTerm);
+      activeKeywordIds.add(kw.id);
+
+      const kwPrefix = this.data.labels?.keywordTooltipPrefix ?? 'Keyword';
+      const kwSavedSuffix = this.data.labels?.keywordSavedSuffix ?? '(saved)';
+      const sig = JSON.stringify([
+        kw.term,
+        kw.rects,
+        Boolean(kw.saved),
+        isSpotlit,
+        highlightDensity,
+        tool,
+        kwPrefix,
+        kwSavedSuffix,
+      ]);
+      const cached = this.keywordNodes.get(kw.id);
+      if (cached && cached.sig === sig) continue;
+      if (cached) cached.el.remove();
 
       const g = document.createElementNS(SVG_NS, 'g');
+      g.dataset.overlayId = kw.id;
       g.style.pointerEvents = 'none';
 
       const title = document.createElementNS(SVG_NS, 'title');
-      const kwPrefix = this.data.labels?.keywordTooltipPrefix ?? 'Keyword';
-      const kwSavedSuffix = this.data.labels?.keywordSavedSuffix ?? '(saved)';
       title.textContent = `${kwPrefix}: ${kw.term}${kw.saved ? ` ${kwSavedSuffix}` : ''}`;
       g.appendChild(title);
 
@@ -609,51 +768,90 @@ export class SvgOverlayLayer implements LayerPlugin {
       }
 
       this.svgEl.appendChild(g);
+      this.keywordNodes.set(kw.id, { el: g, sig });
     }
+    pruneMissing(this.keywordNodes, activeKeywordIds);
 
     // Paragraph Comprehension Layer (ADR-27 / Section 9: Compact Icon-Only Marker + Topic Sentence Spotlight, no left border bar)
+    const activeGlossIds = new Set<string>();
     for (const gloss of paragraphGlosses) {
       if (gloss.page !== pageNumber) continue;
+      activeGlossIds.add(gloss.id);
       const fStyle = resolveFacetStyle(gloss.facet, this.data.labels?.facetStyles);
       const isFocused = activeGlossId === gloss.id;
 
-      // 1. Topic Sentence per-line faint highlight (shown on Hover-to-Spotlight or Skim Mode toggle)
-      if ((showAllTopicSentences || isFocused) && gloss.topicSentenceRects?.length) {
-        for (const sr of gloss.topicSentenceRects) {
-          const [sx0, sy0, sx1, sy1] = CoordinateMapper.clampNormRect(sr);
-          const sRect = document.createElementNS(SVG_NS, 'rect');
-          sRect.setAttribute('x', (sx0 * 1000).toFixed(2));
-          sRect.setAttribute('y', (sy0 * 1000).toFixed(2));
-          sRect.setAttribute('width', Math.max(2, (sx1 - sx0) * 1000).toFixed(2));
-          sRect.setAttribute('height', Math.max(2, (sy1 - sy0) * 1000).toFixed(2));
-          sRect.setAttribute('rx', '2');
-          sRect.setAttribute('fill', fStyle.accent);
-          sRect.setAttribute('fill-opacity', isFocused ? '0.19' : '0.10');
-          this.svgEl.appendChild(sRect);
+      const svgSig = JSON.stringify([
+        gloss.facet,
+        gloss.rhemeRects ?? [],
+        gloss.topicSentenceRects ?? [],
+        isFocused,
+        showAllTopicSentences,
+        fStyle.accent,
+      ]);
+      const cachedSvg = this.glossSvgNodes.get(gloss.id);
+      if (!cachedSvg || cachedSvg.sig !== svgSig) {
+        if (cachedSvg) cachedSvg.el.remove();
+        const gg = document.createElementNS(SVG_NS, 'g');
+        gg.dataset.overlayId = gloss.id;
+        gg.style.pointerEvents = 'none';
+
+        // 1. Topic Sentence per-line faint highlight (shown on Hover-to-Spotlight or Skim Mode toggle)
+        if ((showAllTopicSentences || isFocused) && gloss.topicSentenceRects?.length) {
+          for (const sr of gloss.topicSentenceRects) {
+            const [sx0, sy0, sx1, sy1] = CoordinateMapper.clampNormRect(sr);
+            const sRect = document.createElementNS(SVG_NS, 'rect');
+            sRect.setAttribute('x', (sx0 * 1000).toFixed(2));
+            sRect.setAttribute('y', (sy0 * 1000).toFixed(2));
+            sRect.setAttribute('width', Math.max(2, (sx1 - sx0) * 1000).toFixed(2));
+            sRect.setAttribute('height', Math.max(2, (sy1 - sy0) * 1000).toFixed(2));
+            sRect.setAttribute('rx', '2');
+            sRect.setAttribute('fill', fStyle.accent);
+            sRect.setAttribute('fill-opacity', isFocused ? '0.19' : '0.10');
+            gg.appendChild(sRect);
+          }
         }
+
+        // 2. Subtle underline under the paragraph's primary Rheme phrase
+        if (gloss.rhemeRects?.length) {
+          for (const rr of gloss.rhemeRects) {
+            const [rx0, , rx1, ry1] = CoordinateMapper.clampNormRect(rr);
+            const uLine = document.createElementNS(SVG_NS, 'line');
+            uLine.setAttribute('x1', (rx0 * 1000).toFixed(2));
+            uLine.setAttribute('y1', (ry1 * 1000).toFixed(2));
+            uLine.setAttribute('x2', (rx1 * 1000).toFixed(2));
+            uLine.setAttribute('y2', (ry1 * 1000).toFixed(2));
+            uLine.setAttribute('stroke', fStyle.accent);
+            uLine.setAttribute('stroke-width', isFocused ? '2.2' : '1.4');
+            uLine.setAttribute('stroke-opacity', isFocused ? '0.95' : '0.65');
+            gg.appendChild(uLine);
+          }
+        }
+
+        this.svgEl.appendChild(gg);
+        this.glossSvgNodes.set(gloss.id, { el: gg, sig: svgSig });
       }
 
-      // 2. Subtle underline under the paragraph's primary Rheme phrase
-      if (gloss.rhemeRects?.length) {
-        for (const rr of gloss.rhemeRects) {
-          const [rx0, , rx1, ry1] = CoordinateMapper.clampNormRect(rr);
-          const uLine = document.createElementNS(SVG_NS, 'line');
-          uLine.setAttribute('x1', (rx0 * 1000).toFixed(2));
-          uLine.setAttribute('y1', (ry1 * 1000).toFixed(2));
-          uLine.setAttribute('x2', (rx1 * 1000).toFixed(2));
-          uLine.setAttribute('y2', (ry1 * 1000).toFixed(2));
-          uLine.setAttribute('stroke', fStyle.accent);
-          uLine.setAttribute('stroke-width', isFocused ? '2.2' : '1.4');
-          uLine.setAttribute('stroke-opacity', isFocused ? '0.95' : '0.65');
-          this.svgEl.appendChild(uLine);
-        }
-      }
+      const gistPrefix = this.data.labels?.paragraphGistPrefix ?? 'Paragraph gist';
+      const topicPrefix = this.data.labels?.topicSentencePrefix ?? 'Topic sentence';
+      const btnSig = JSON.stringify([
+        gloss.facet,
+        gloss.rheme,
+        gloss.secondaryTerms ?? [],
+        gloss.topicSentence ?? '',
+        gloss.anchorY,
+        isFocused,
+        fStyle,
+        gistPrefix,
+        topicPrefix,
+      ]);
+      const cachedBtn = this.glossBtnNodes.get(gloss.id);
+      if (cachedBtn && cachedBtn.sig === btnSig) continue;
+      if (cachedBtn) cachedBtn.el.remove();
 
       // 3. Compact Icon-Only Marker on the right margin (click opens & highlights in Right Menu)
       const iconBtn = document.createElement('button');
       iconBtn.type = 'button';
-      const gistPrefix = this.data.labels?.paragraphGistPrefix ?? 'Paragraph gist';
-      const topicPrefix = this.data.labels?.topicSentencePrefix ?? 'Topic sentence';
+      iconBtn.dataset.overlayId = gloss.id;
       const tipParts = [
         `${fStyle.icon} ${fStyle.label} (${fStyle.description})`,
         `${gistPrefix}: ${gloss.rheme}`,
@@ -709,12 +907,23 @@ export class SvgOverlayLayer implements LayerPlugin {
       });
 
       this.notesContainerEl.appendChild(iconBtn);
+      this.glossBtnNodes.set(gloss.id, { el: iconBtn, sig: btnSig });
     }
+    pruneMissing(this.glossSvgNodes, activeGlossIds);
+    pruneMissing(this.glossBtnNodes, activeGlossIds);
 
+    const activeInkIds = new Set<string>();
     if (visibility.inkStrokes) {
       for (const ink of inks) {
         if (ink.page !== pageNumber || ink.points.length < 2) continue;
+        activeInkIds.add(ink.id);
+        const sig = JSON.stringify([ink.points, ink.color ?? '', ink.strokeWidth ?? '', ink.pressures ?? []]);
+        const cached = this.inkNodes.get(ink.id);
+        if (cached && cached.sig === sig) continue;
+        if (cached) cached.el.remove();
+
         const path = document.createElementNS(SVG_NS, 'path');
+        path.dataset.overlayId = ink.id;
         path.setAttribute('fill', 'none');
         path.setAttribute('stroke', ink.color ?? '#ef4444');
         const avgPressure =
@@ -729,14 +938,24 @@ export class SvgOverlayLayer implements LayerPlugin {
         path.setAttribute('stroke-linejoin', 'round');
         path.setAttribute('d', this.pointsToSvgPath(ink.points));
         this.svgEl.appendChild(path);
+        this.inkNodes.set(ink.id, { el: path, sig });
       }
     }
+    pruneMissing(this.inkNodes, activeInkIds);
 
+    const activeNoteIds = new Set<string>();
     if (visibility.stickyNotes) {
       for (const note of notes) {
         if (note.page !== pageNumber) continue;
+        activeNoteIds.add(note.id);
+        const sig = JSON.stringify([note.position, note.text, note.color ?? '']);
+        const cached = this.noteNodes.get(note.id);
+        if (cached && cached.sig === sig) continue;
+        if (cached) cached.el.remove();
+
         const btn = document.createElement('button');
         btn.type = 'button';
+        btn.dataset.overlayId = note.id;
         btn.title = note.text;
         btn.setAttribute('aria-label', `Sticky note on page ${pageNumber}: ${note.text}`);
         btn.textContent = '📝';
@@ -796,61 +1015,78 @@ export class SvgOverlayLayer implements LayerPlugin {
           dragStart = null;
         });
         this.notesContainerEl.appendChild(btn);
+        this.noteNodes.set(note.id, { el: btn, sig });
       }
     }
+    pruneMissing(this.noteNodes, activeNoteIds);
 
     // Search match highlight (block frame + exact TextLayer span matches + auto-scroll)
-    if (searchHighlight && searchHighlight.page === pageNumber) {
-      let scrollTargetEl: Element | null = null;
+    const searchSig =
+      searchHighlight && searchHighlight.page === pageNumber
+        ? JSON.stringify([searchHighlight.page, searchHighlight.query, searchHighlight.blockNormRect ?? null])
+        : '';
+    if (searchSig !== this.lastSearchSig) {
+      this.searchGroupEl?.remove();
+      this.searchGroupEl = null;
+      this.lastSearchSig = searchSig;
 
-      if (searchHighlight.blockNormRect) {
-        const [bx0, by0, bx1, by1] = CoordinateMapper.clampNormRect(searchHighlight.blockNormRect);
-        const blockRect = document.createElementNS(SVG_NS, 'rect');
-        blockRect.setAttribute('x', (bx0 * 1000).toFixed(2));
-        blockRect.setAttribute('y', (by0 * 1000).toFixed(2));
-        blockRect.setAttribute('width', Math.max(2, (bx1 - bx0) * 1000).toFixed(2));
-        blockRect.setAttribute('height', Math.max(2, (by1 - by0) * 1000).toFixed(2));
-        blockRect.setAttribute('rx', '4');
-        blockRect.setAttribute('fill', 'rgba(249, 115, 22, 0.10)');
-        blockRect.setAttribute('stroke', '#ea580c');
-        blockRect.setAttribute('stroke-width', '2.5');
-        blockRect.setAttribute('stroke-dasharray', '6 3');
-        this.svgEl.appendChild(blockRect);
-        scrollTargetEl = blockRect;
-      }
+      if (searchHighlight && searchHighlight.page === pageNumber) {
+        const sg = document.createElementNS(SVG_NS, 'g');
+        sg.dataset.overlayKind = 'search-highlight';
+        let scrollTargetEl: Element | null = null;
 
-      const q = searchHighlight.query.trim().toLowerCase();
-      if (q.length >= 2) {
-        const pageBox = pageElement.getBoundingClientRect();
-        if (pageBox.width > 0 && pageBox.height > 0) {
-          const spans = pageElement.querySelectorAll('.cr-pdf-text-layer span');
-          for (const sp of spans) {
-            const txt = (sp.textContent ?? '').toLowerCase();
-            if (!txt.includes(q)) continue;
-            const r = sp.getBoundingClientRect();
-            const nx0 = CoordinateMapper.clamp01((r.left - pageBox.left) / pageBox.width);
-            const ny0 = CoordinateMapper.clamp01((r.top - pageBox.top) / pageBox.height);
-            const nx1 = CoordinateMapper.clamp01((r.right - pageBox.left) / pageBox.width);
-            const ny1 = CoordinateMapper.clamp01((r.bottom - pageBox.top) / pageBox.height);
-            const hitRect = document.createElementNS(SVG_NS, 'rect');
-            hitRect.setAttribute('x', (nx0 * 1000).toFixed(2));
-            hitRect.setAttribute('y', (ny0 * 1000).toFixed(2));
-            hitRect.setAttribute('width', Math.max(2, (nx1 - nx0) * 1000).toFixed(2));
-            hitRect.setAttribute('height', Math.max(2, (ny1 - ny0) * 1000).toFixed(2));
-            hitRect.setAttribute('rx', '2');
-            hitRect.setAttribute('fill', 'rgba(249, 115, 22, 0.45)');
-            hitRect.setAttribute('stroke', '#c2410c');
-            hitRect.setAttribute('stroke-width', '1');
-            this.svgEl.appendChild(hitRect);
-            if (!scrollTargetEl) scrollTargetEl = hitRect;
+        if (searchHighlight.blockNormRect) {
+          const [bx0, by0, bx1, by1] = CoordinateMapper.clampNormRect(searchHighlight.blockNormRect);
+          const blockRect = document.createElementNS(SVG_NS, 'rect');
+          blockRect.setAttribute('x', (bx0 * 1000).toFixed(2));
+          blockRect.setAttribute('y', (by0 * 1000).toFixed(2));
+          blockRect.setAttribute('width', Math.max(2, (bx1 - bx0) * 1000).toFixed(2));
+          blockRect.setAttribute('height', Math.max(2, (by1 - by0) * 1000).toFixed(2));
+          blockRect.setAttribute('rx', '4');
+          blockRect.setAttribute('fill', 'rgba(249, 115, 22, 0.10)');
+          blockRect.setAttribute('stroke', '#ea580c');
+          blockRect.setAttribute('stroke-width', '2.5');
+          blockRect.setAttribute('stroke-dasharray', '6 3');
+          sg.appendChild(blockRect);
+          scrollTargetEl = blockRect;
+        }
+
+        const q = searchHighlight.query.trim().toLowerCase();
+        if (q.length >= 2) {
+          const pageBox = pageElement.getBoundingClientRect();
+          if (pageBox.width > 0 && pageBox.height > 0) {
+            const spans = pageElement.querySelectorAll('.cr-pdf-text-layer span');
+            for (const sp of spans) {
+              const txt = (sp.textContent ?? '').toLowerCase();
+              if (!txt.includes(q)) continue;
+              const r = sp.getBoundingClientRect();
+              const nx0 = CoordinateMapper.clamp01((r.left - pageBox.left) / pageBox.width);
+              const ny0 = CoordinateMapper.clamp01((r.top - pageBox.top) / pageBox.height);
+              const nx1 = CoordinateMapper.clamp01((r.right - pageBox.left) / pageBox.width);
+              const ny1 = CoordinateMapper.clamp01((r.bottom - pageBox.top) / pageBox.height);
+              const hitRect = document.createElementNS(SVG_NS, 'rect');
+              hitRect.setAttribute('x', (nx0 * 1000).toFixed(2));
+              hitRect.setAttribute('y', (ny0 * 1000).toFixed(2));
+              hitRect.setAttribute('width', Math.max(2, (nx1 - nx0) * 1000).toFixed(2));
+              hitRect.setAttribute('height', Math.max(2, (ny1 - ny0) * 1000).toFixed(2));
+              hitRect.setAttribute('rx', '2');
+              hitRect.setAttribute('fill', 'rgba(249, 115, 22, 0.45)');
+              hitRect.setAttribute('stroke', '#c2410c');
+              hitRect.setAttribute('stroke-width', '1');
+              sg.appendChild(hitRect);
+              if (!scrollTargetEl) scrollTargetEl = hitRect;
+            }
           }
         }
-      }
 
-      if (scrollTargetEl && 'scrollIntoView' in scrollTargetEl) {
-        requestAnimationFrame(() => {
-          scrollTargetEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        });
+        this.svgEl.appendChild(sg);
+        this.searchGroupEl = sg;
+
+        if (scrollTargetEl && 'scrollIntoView' in scrollTargetEl) {
+          requestAnimationFrame(() => {
+            scrollTargetEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          });
+        }
       }
     }
   }

@@ -115,6 +115,51 @@ export interface Popup3DRegion {
   imageUrl?: string;
 }
 
+/**
+ * Redaction box anchored in normalized `[0..1]` Top-Left CropBox space.
+ * Rendered as a preview overlay by `RedactionLayer` (`pdf-layered-viewer/plugins`)
+ * and optionally burned in as solid opaque rectangles by `AnnotationExporter`.
+ */
+export interface RedactionItem {
+  id: string;
+  /** 1-indexed PDF page number. */
+  page: number;
+  /** Normalized `[x0, y0, x1, y1]` regions to obscure. */
+  rects: NormRect[];
+  /** Optional reason or exemption label (e.g. `'PII'`, `'SSN'`, `'Confidential'`). */
+  reason?: string;
+  /** Solid fill color used when confirmed or burned into exported PDF. @default '#0f172a' */
+  color?: string;
+  /** When `true`, renders solid opaque immediately in preview. @default false */
+  confirmed?: boolean;
+}
+
+/**
+ * Stamp or signature annotation anchored in normalized `[0..1]` Top-Left CropBox space.
+ * Rendered by `StampLayer` (`pdf-layered-viewer/plugins`).
+ */
+export interface StampItem {
+  id: string;
+  /** 1-indexed PDF page number. */
+  page: number;
+  /** Normalized `[x0, y0, x1, y1]` bounding box. */
+  normRect: NormRect;
+  /** Visual kind: text badge stamp or signature image/label. @default 'stamp' */
+  kind?: 'stamp' | 'signature';
+  /** Display label (e.g. `'APPROVED'`, `'DRAFT'`, or signer name). */
+  label?: string;
+  /** Optional signature/stamp image URL (data URL or HTTPS image). */
+  imageUrl?: string;
+  /** Accent color for text stamps. @default '#dc2626' */
+  color?: string;
+  /** Optional rotation angle in degrees. @default 0 */
+  rotationDeg?: number;
+  /** Optional signer metadata shown in tooltip/accessible label. */
+  signer?: string;
+  /** Optional ISO timestamp string. */
+  signedAt?: string;
+}
+
 export interface OcgLayerInfo {
   id: string;
   name: string;

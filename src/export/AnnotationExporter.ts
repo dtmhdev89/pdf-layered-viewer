@@ -9,7 +9,7 @@ import {
   type PDFPage,
 } from 'pdf-lib';
 import { CoordinateMapper, type CropBox } from '../coordinates.js';
-import type { HighlightItem, InkStrokeItem, StickyNoteItem } from '../types.js';
+import type { HighlightItem, InkStrokeItem, RedactionItem, StickyNoteItem } from '../types.js';
 
 export type AnnotationExportMode = 'flatten' | 'native' | 'both';
 
@@ -39,6 +39,12 @@ export interface ExportAnnotationsInput {
   fontkit?: unknown;
   /** Maximum characters rendered next to each flattened sticky note marker. @default 80 */
   maxNoteLength?: number;
+  /**
+   * Optional redaction boxes burned in as solid opaque rectangles (`opacity: 1`)
+   * on top of page content (and regardless of `mode`). Note: this performs visual
+   * burn-in only; underlying PDF text streams remain unless stripped by a server-side sanitizer.
+   */
+  redactions?: RedactionItem[];
 }
 
 function parseHexColor(hex?: string): [number, number, number] {
@@ -323,6 +329,26 @@ export class AnnotationExporter {
       }
       if (shouldEmbedNative) {
         addNativeStickyNote(page, note, cropBox, rotation, input.author);
+      }
+    }
+
+    if (input.redactions && input.redactions.length > 0) {
+      for (const redaction of input.redactions) {
+        const page = pages[redaction.page - 1];
+        if (!page) continue;
+        const { cropBox, rotation } = getPageGeometry(page);
+        const fill = hexToRgb(redaction.color ?? '#0f172a');
+        for (const nr of redaction.rects) {
+          const box = CoordinateMapper.normToPdfCropBoxSpace(nr, cropBox, rotation);
+          page.drawRectangle({
+            x: box.x,
+            y: box.y,
+            width: box.width,
+            height: box.height,
+            color: fill,
+            opacity: 1,
+          });
+        }
       }
     }
 

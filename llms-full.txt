@@ -289,6 +289,32 @@ export interface Popup3DCallbacks {
 }
 ```
 
+### Streaming Diff, Search & Optional Plugins (`v0.5.0`)
+
+```ts
+import { PdfSearchController, foldDiacritics } from 'pdf-layered-viewer';
+import { RedactionLayer, StampLayer, createMinimap } from 'pdf-layered-viewer/plugins';
+
+// Keyed streaming updates on SvgOverlayLayer (preserves unchanged DOM nodes & live ink strokes)
+svgLayer.upsertHighlight(hl);
+svgLayer.upsertPageKeyword(kw);
+svgLayer.upsertParagraphGloss(gloss);
+svgLayer.removeOverlayItem('gloss', gloss.id);
+
+// Lazy search (default ignoreDiacritics: true, supports Vietnamese đ/Đ, regex, fuzzy)
+const search = PdfSearchController.fromDocument(layeredDoc);
+const matches = await search.search('tai lieu', { fuzzy: false, regex: false });
+const target = search.toSearchHighlightTarget();
+search.nextMatch();
+search.prevMatch();
+
+// Optional subpath plugins (RedactionLayer, StampLayer, createMinimap)
+const redactions = new RedactionLayer({ redactions: [], drawing: false });
+const stamps = new StampLayer({ stamps: [] });
+const minimap = createMinimap(railEl, { numPages: 50, activePage: 1, markers: [] });
+// Also pass optional `redactions?: RedactionItem[]` to AnnotationExporter.exportAnnotatedPdf()
+```
+
 ---
 
 ## Anti-Patterns (Avoid These)

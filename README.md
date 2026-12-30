@@ -296,6 +296,41 @@ export class CustomBadgeLayer implements LayerPlugin {
 }
 ```
 
+### AI Streaming, Full-Text Search & Optional Sub-path Plugins (`v0.5.0`)
+
+```ts
+import { PdfSearchController, foldDiacritics } from 'pdf-layered-viewer';
+import { RedactionLayer, StampLayer, createMinimap } from 'pdf-layered-viewer/plugins';
+
+// 1. Streaming AI overlay diff updates (keyed by id, preserves unchanged DOM nodes)
+svgLayer.upsertParagraphGloss({
+  id: 'gloss-1',
+  page: 1,
+  blockId: 'b1',
+  facet: 'definition',
+  rheme: 'Streaming summary chunk…',
+  anchorY: 0.2,
+  blockRect: [0.1, 0.18, 0.85, 0.3],
+});
+
+// 2. Lazy full-text search with Vietnamese diacritics folding (đ/Đ + tone marks)
+const search = PdfSearchController.fromDocument(layeredDoc);
+const matches = await search.search('tai lieu'); // matches "tài liệu"
+const highlightTarget = search.toSearchHighlightTarget();
+search.nextMatch();
+foldDiacritics('Đọc tài liệu'); // 'Doc tai lieu'
+
+// 3. Optional plugins kept outside core bundle
+const redactions = new RedactionLayer({ redactions: [{ id: 'r1', page: 1, rects: [[0.1, 0.2, 0.4, 0.24]], reason: 'PII' }] });
+const stamps = new StampLayer({ stamps: [{ id: 's1', page: 1, normRect: [0.6, 0.8, 0.9, 0.88], label: 'APPROVED' }] });
+const minimap = createMinimap(railEl, {
+  numPages: layeredDoc.numPages,
+  activePage: 1,
+  markers: matches.map((m) => ({ page: m.page, kind: 'search' })),
+  onJumpToPage: (p) => console.log('Jump to', p),
+});
+```
+
 ## Common Pitfalls (Anti-Patterns)
 
 | Avoid | Do instead |

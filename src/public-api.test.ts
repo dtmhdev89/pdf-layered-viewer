@@ -12,8 +12,11 @@ import type {
   PageOverlayData,
   PageRotation,
   PageSpreadMode,
+  PdfSearchMatch,
   ReaderTheme,
+  RedactionItem,
   ScaleMode,
+  StampItem,
   W3CAnnotation,
 } from './index.js';
 import {
@@ -22,13 +25,23 @@ import {
   computeEffectiveScale,
   createLayeredPdfViewer,
   createThumbnailView,
+  foldDiacritics,
   getHiddenOcgKey,
   getSpreadPages,
   isSafeExternalUrl,
   LruBitmapCache,
   normalizeVisibility,
+  PdfSearchController,
+  SvgOverlayLayer,
   W3CAnnotationAdapter,
 } from './index.js';
+import {
+  computeMinimapRatio,
+  createMinimap,
+  RedactionLayer,
+  StampLayer,
+  type MinimapController,
+} from './plugins/index.js';
 import type {
   ContinuousPdfViewerProps,
   LayeredPdfViewerProps,
@@ -111,5 +124,23 @@ describe('Public API type contracts (Go-style backwards-compatibility guard)', (
     expectTypeOf<LayeredPdfViewerProps['theme']>().toEqualTypeOf<ReaderTheme | undefined>();
     expectTypeOf<LayeredPdfViewerProps['spread']>().toEqualTypeOf<PageSpreadMode | undefined>();
     expectTypeOf<ContinuousPdfViewerProps['scaleMode']>().toEqualTypeOf<ScaleMode | undefined>();
+  });
+
+  it('locks v0.5.0 additive APIs (streaming diff, search, plugins)', () => {
+    expectTypeOf(foldDiacritics).returns.toEqualTypeOf<string>();
+    expectTypeOf<PdfSearchController['search']>().returns.toEqualTypeOf<Promise<PdfSearchMatch[]>>();
+    expectTypeOf<PdfSearchController['nextMatch']>().returns.toEqualTypeOf<PdfSearchMatch | null>();
+    expectTypeOf<PdfSearchController['prevMatch']>().returns.toEqualTypeOf<PdfSearchMatch | null>();
+    expectTypeOf<SvgOverlayLayer['upsertHighlight']>().toBeFunction();
+    expectTypeOf<SvgOverlayLayer['upsertPageKeyword']>().toBeFunction();
+    expectTypeOf<SvgOverlayLayer['upsertParagraphGloss']>().toBeFunction();
+    expectTypeOf<SvgOverlayLayer['removeOverlayItem']>().toBeFunction();
+    expectTypeOf<ExportAnnotationsInput['redactions']>().toEqualTypeOf<RedactionItem[] | undefined>();
+    expectTypeOf<RedactionItem['confirmed']>().toEqualTypeOf<boolean | undefined>();
+    expectTypeOf<StampItem['kind']>().toEqualTypeOf<'stamp' | 'signature' | undefined>();
+    expectTypeOf<RedactionLayer['id']>().toEqualTypeOf<string>();
+    expectTypeOf<StampLayer['id']>().toEqualTypeOf<string>();
+    expectTypeOf(computeMinimapRatio).returns.toEqualTypeOf<number>();
+    expectTypeOf(createMinimap).returns.toEqualTypeOf<MinimapController>();
   });
 });

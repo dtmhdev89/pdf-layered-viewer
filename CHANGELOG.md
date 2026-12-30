@@ -5,6 +5,15 @@ All notable changes to `pdf-layered-viewer` (formerly `@hieudev89/pdf-layered-vi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.1] - 2026-12-31
+
+### Changed
+- Upgraded `examples/vite-react` to a modern 3-page interactive showcase (themes, `fit-width`/`fit-page`, `1-Page`/`2-Page` spread, rotated page 3, Undo/Redo, AI streaming gloss simulation, W3C JSON-LD / Markdown preview, PDF `flatten`/`native`/`both` + redaction burn-in export).
+- Bumped `examples/vite-react` dependency from `^0.3.0` to `^0.5.0` and fixed strict `BlobPart` typing for TypeScript 5.7+.
+
+### Docs
+- Added **Open in StackBlitz** badge to `README.md` and `examples/vite-react/README.md`.
+
 ## [0.5.0] - 2026-12-29
 
 ### Added

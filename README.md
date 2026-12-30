@@ -3,6 +3,7 @@
 [![npm version](https://img.shields.io/npm/v/pdf-layered-viewer)](https://www.npmjs.com/package/pdf-layered-viewer)
 [![CI](https://github.com/dtmhdev89/pdf-layered-viewer/actions/workflows/ci.yml/badge.svg)](https://github.com/dtmhdev89/pdf-layered-viewer/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](./LICENSE)
+[![Open in StackBlitz](https://developer.stackblitz.com/img/open_in_stackblitz.svg)](https://stackblitz.com/github/dtmhdev89/pdf-layered-viewer/tree/develop/examples/vite-react)
 
 Framework-agnostic and React-ready layered PDF viewer built directly on `pdfjs-dist`, featuring zero-drift `[0..1]` normalized SVG overlays, Optional Content Groups (OCG) toggling, isolated 2.5D figure pop-ups, and non-destructive `pdf-lib` annotation export.
 

@@ -5,6 +5,16 @@ All notable changes to `pdf-layered-viewer` (formerly `@hieudev89/pdf-layered-vi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.2] - 2027-01-02
+
+### Added
+- **Plugin registry (`LayerPluginRegistry`):** framework-agnostic registry managing `LayerPlugin` instances by ID with `register()`, `unregister()`, `enable()`, `disable()`, `toggle()`, `isEnabled()`, `list()`, `getActivePlugins()`, priority ordering, and `subscribe()`.
+- **Background search options (`PdfSearchController`):** added optional `useWorker?: boolean` (disposable inline Blob Web Worker with zero bundler config and automatic Node/SSR fallback), `yieldEveryPages?: number`, and `indexAllPages(onProgress?, yieldEveryPages?)`.
+- **v1.0 migration guide:** added `docs/MIGRATION-v1.md` (kept outside npm tarball) preparing for `pdfjs-dist@6`, `@cantoo/pdf-lib`, and Node `>=22.13.0 || >=24`.
+
+### Fixed
+- **Exact substring search highlights (`SvgOverlayLayer`):** switched search match highlighting from full `<span>` rects to DOM `Range` substring rects (skipping the redundant offset `blockNormRect` frame when exact DOM matches exist) and improved auto-scroll reliability using double-`requestAnimationFrame`.
+
 ## [0.5.1] - 2026-12-31
 
 ### Changed

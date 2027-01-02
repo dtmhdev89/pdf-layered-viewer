@@ -111,4 +111,21 @@ describe('PdfSearchController', () => {
     const capped = await controller.search('a', { maxResults: 2 });
     expect(capped).toHaveLength(2);
   });
+
+  it('supports indexAllPages, yieldEveryPages, and safe useWorker fallback in Node/SSR', async () => {
+    const src = makeSource(samplePages);
+    const controller = new PdfSearchController(src);
+    const progress = vi.fn();
+
+    const count = await controller.indexAllPages(progress, 1);
+    expect(count).toBe(2);
+    expect(progress).toHaveBeenCalledTimes(2);
+    expect(src.calls).toEqual([1, 2]);
+
+    // useWorker gracefully falls back to main thread when Worker is unavailable in Node
+    const hits = await controller.search('zero-drift', { useWorker: true, yieldEveryPages: 1 });
+    expect(hits).toHaveLength(1);
+    expect(hits[0].page).toBe(2);
+    expect(src.calls).toEqual([1, 2]); // cache reused
+  });
 });

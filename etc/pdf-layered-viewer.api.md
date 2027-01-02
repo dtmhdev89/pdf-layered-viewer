@@ -342,6 +342,31 @@ export interface LayerPlugin {
     update(context: PageLayerContext): void;
 }
 
+// @public (undocumented)
+export interface LayerPluginEntry {
+    enabled: boolean;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly plugin: LayerPlugin;
+    priority: number;
+}
+
+// @public
+export class LayerPluginRegistry {
+    clear(unmount?: boolean): void;
+    disable(id: string, unmount?: boolean): boolean;
+    enable(id: string): boolean;
+    get(id: string): LayerPluginEntry | undefined;
+    getActivePlugins(): LayerPlugin[];
+    isEnabled(id: string): boolean;
+    list(): LayerPluginEntry[];
+    register(plugin: LayerPlugin, options?: RegisterPluginOptions): this;
+    subscribe(listener: () => void): () => void;
+    toggle(id: string): boolean | undefined;
+    unregister(id: string, unmount?: boolean): boolean;
+}
+
 // @public
 export type LayerVisibilityInput = Partial<Omit<LayerVisibilityState, 'hiddenOcgIds'>> & {
     hiddenOcgIds?: Iterable<string>;
@@ -593,6 +618,7 @@ export class PdfSearchController {
     // (undocumented)
     get currentMatch(): PdfSearchMatch | null;
     static fromDocument(doc: LayeredPdfDocument): PdfSearchController;
+    indexAllPages(onProgress?: (indexedPages: number, totalPages: number) => void, yieldEveryPages?: number): Promise<number>;
     // (undocumented)
     get matches(): readonly PdfSearchMatch[];
     nextMatch(): PdfSearchMatch | null;
@@ -631,6 +657,8 @@ export interface PdfSearchOptions {
     maxResults?: number;
     onProgress?: (indexedPages: number, totalPages: number) => void;
     regex?: boolean;
+    useWorker?: boolean;
+    yieldEveryPages?: number;
 }
 
 // @public (undocumented)
@@ -694,6 +722,12 @@ export interface RedactionItem {
     page: number;
     reason?: string;
     rects: NormRect[];
+}
+
+// @public (undocumented)
+export interface RegisterPluginOptions {
+    enabled?: boolean;
+    priority?: number;
 }
 
 // @public (undocumented)

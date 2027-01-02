@@ -23,6 +23,10 @@
     "Pass explicit workerSrc in Vite (import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url') and use 'use client' with workerSrc='/pdf.worker.min.mjs' in Next.js App Router.",
     "Never inject <mark> elements directly into .textLayer; render overlays via SvgOverlayLayer or a custom LayerPlugin.",
     "visibility is optional and partial, and hiddenOcgIds accepts string[] or Set<string>.",
-    "When using createLayeredPdfViewer(), always call await viewer.destroy() during cleanup."
+    "When using createLayeredPdfViewer(), always call await viewer.destroy() during cleanup.",
+    "Import RedactionLayer, StampLayer, and createMinimap from 'pdf-layered-viewer/plugins' to keep the core bundle lean.",
+    "Use LayerPluginRegistry to register, order by priority, enable/disable, and subscribe to LayerPlugin instances by ID.",
+    "PdfSearchController supports Vietnamese diacritics-insensitive search (default ignoreDiacritics: true) and optional inline Web Worker matching via useWorker: true.",
+    "In Vite + TypeScript projects, add `/// <reference types=\"vite/client\" />` in src/vite-env.d.ts so `?url` worker imports typecheck cleanly."
   ]
 }

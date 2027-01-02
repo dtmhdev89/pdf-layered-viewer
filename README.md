@@ -7,7 +7,7 @@
 
 Framework-agnostic and React-ready layered PDF viewer built directly on `pdfjs-dist`, featuring zero-drift `[0..1]` normalized SVG overlays, Optional Content Groups (OCG) toggling, isolated 2.5D figure pop-ups, and non-destructive `pdf-lib` annotation export.
 
-> **Using an AI coding assistant?** Share [`llms.txt`](./llms.txt), [`llms-full.txt`](./llms-full.txt), or copy [`docs/SKILL.md`](./docs/SKILL.md) into your agent rules/skills. Try the runnable demo in [`examples/vite-react/`](./examples/vite-react/).
+> **Using an AI coding assistant?** Share [`llms.txt`](./llms.txt), [`llms-full.txt`](./llms-full.txt), or copy [`docs/SKILL.md`](./docs/SKILL.md) into your agent rules/skills. See [`docs/comparison.md`](./docs/comparison.md) for how this compares with `react-pdf`, raw `pdfjs-dist`, and commercial SDKs. Try the runnable demo in [`examples/vite-react/`](./examples/vite-react/).
 
 ## Architecture Overview
 
@@ -297,10 +297,10 @@ export class CustomBadgeLayer implements LayerPlugin {
 }
 ```
 
-### AI Streaming, Full-Text Search & Optional Sub-path Plugins (`v0.5.0`)
+### AI Streaming, Full-Text Search, Plugin Registry & Sub-path Plugins (`v0.5.x`)
 
 ```ts
-import { PdfSearchController, foldDiacritics } from 'pdf-layered-viewer';
+import { LayerPluginRegistry, PdfSearchController, foldDiacritics } from 'pdf-layered-viewer';
 import { RedactionLayer, StampLayer, createMinimap } from 'pdf-layered-viewer/plugins';
 
 // 1. Streaming AI overlay diff updates (keyed by id, preserves unchanged DOM nodes)
@@ -316,14 +316,17 @@ svgLayer.upsertParagraphGloss({
 
 // 2. Lazy full-text search with Vietnamese diacritics folding (đ/Đ + tone marks)
 const search = PdfSearchController.fromDocument(layeredDoc);
-const matches = await search.search('tai lieu'); // matches "tài liệu"
+const matches = await search.search('tai lieu', { useWorker: true }); // inline Web Worker (auto-fallback in Node)
 const highlightTarget = search.toSearchHighlightTarget();
 search.nextMatch();
 foldDiacritics('Đọc tài liệu'); // 'Doc tai lieu'
 
-// 3. Optional plugins kept outside core bundle
-const redactions = new RedactionLayer({ redactions: [{ id: 'r1', page: 1, rects: [[0.1, 0.2, 0.4, 0.24]], reason: 'PII' }] });
-const stamps = new StampLayer({ stamps: [{ id: 's1', page: 1, normRect: [0.6, 0.8, 0.9, 0.88], label: 'APPROVED' }] });
+// 3. Optional plugins kept outside core bundle + LayerPluginRegistry
+const registry = new LayerPluginRegistry()
+  .register(svgLayer, { priority: 1 })
+  .register(new StampLayer({ stamps: [{ id: 's1', page: 1, normRect: [0.6, 0.8, 0.9, 0.88], label: 'APPROVED' }] }), { priority: 2 })
+  .register(new RedactionLayer({ redactions: [{ id: 'r1', page: 1, rects: [[0.1, 0.2, 0.4, 0.24]], reason: 'PII' }] }), { priority: 3 });
+
 const minimap = createMinimap(railEl, {
   numPages: layeredDoc.numPages,
   activePage: 1,

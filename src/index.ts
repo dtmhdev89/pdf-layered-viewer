@@ -16,6 +16,11 @@ export {
   type LayeredPageOptions,
 } from './core/LayeredPdfPageView.js';
 export {
+  LayerPluginRegistry,
+  type LayerPluginEntry,
+  type RegisterPluginOptions,
+} from './core/LayerPluginRegistry.js';
+export {
   createLayeredPdfViewer,
   type CreateLayeredPdfViewerOptions,
   type LayeredPdfViewerController,

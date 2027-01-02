@@ -1,6 +1,11 @@
 import { CoordinateMapper } from '../coordinates.js';
 import type { NormRect, SearchHighlightTarget } from '../types.js';
 import type { LayeredPdfDocument } from './LayeredPdfDocument.js';
+import {
+  canUseSearchWorker,
+  runSearchInWorker,
+  type IndexedPagePayload,
+} from './searchWorker.js';
 
 /** Minimal text item shape returned by `pdfjs-dist` `page.getTextContent()`. */
 export interface SearchableTextItem {
@@ -40,6 +45,18 @@ export interface PdfSearchOptions {
   maxResults?: number;
   /** Optional progress callback fired as pages are indexed. */
   onProgress?: (indexedPages: number, totalPages: number) => void;
+  /**
+   * Offloads text matching to a disposable inline Web Worker when supported by
+   * the runtime (automatically falls back to the main thread in Node/SSR).
+   * @default false
+   */
+  useWorker?: boolean;
+  /**
+   * Yields back to the browser event loop after every `N` pages when indexing
+   * on the main thread to keep UI responsive on large PDFs.
+   * @default 0 (no forced yield)
+   */
+  yieldEveryPages?: number;
 }
 
 export interface PdfSearchMatch {
@@ -134,11 +151,7 @@ function itemToNormRect(
   return CoordinateMapper.clampNormRect([x0, y0, x1, y1]);
 }
 
-interface IndexedPage {
-  page: number;
-  text: string;
-  spans: Array<{ start: number; end: number; rect: NormRect | null }>;
-}
+type IndexedPage = IndexedPagePayload;
 
 /**
  * Framework-agnostic lazy full-text search engine for PDF documents.
@@ -209,6 +222,25 @@ export class PdfSearchController {
     this.cache.clear();
   }
 
+  /**
+   * Pre-indexes all pages lazily into the in-memory cache so subsequent
+   * searches (or Worker searches) execute instantaneously.
+   */
+  async indexAllPages(
+    onProgress?: (indexedPages: number, totalPages: number) => void,
+    yieldEveryPages = 0,
+  ): Promise<number> {
+    const total = this.source.numPages;
+    for (let pageNum = 1; pageNum <= total; pageNum++) {
+      await this.getIndexedPage(pageNum);
+      onProgress?.(pageNum, total);
+      if (yieldEveryPages > 0 && pageNum % yieldEveryPages === 0) {
+        await new Promise((r) => setTimeout(r, 0));
+      }
+    }
+    return total;
+  }
+
   /** Resets current search results and active match cursor. */
   reset(): void {
     this._matches = [];
@@ -265,6 +297,30 @@ export class PdfSearchController {
     const fuzzy = options.fuzzy ?? false;
     const maxDistance = Math.max(1, options.maxDistance ?? 1);
     const maxResults = Math.max(1, options.maxResults ?? 500);
+    const yieldEveryPages = Math.max(0, options.yieldEveryPages ?? 0);
+
+    // Optional inline Web Worker path (browser only; falls back cleanly in Node/SSR)
+    if (options.useWorker && canUseSearchWorker()) {
+      await this.indexAllPages(options.onProgress, yieldEveryPages);
+      const pages: IndexedPage[] = [];
+      for (let pageNum = 1; pageNum <= this.source.numPages; pageNum++) {
+        const cached = this.cache.get(pageNum);
+        if (cached) pages.push(cached);
+      }
+      const workerResults = await runSearchInWorker({
+        pages,
+        query: trimmed,
+        regex: useRegex,
+        caseSensitive,
+        ignoreDiacritics,
+        fuzzy,
+        maxDistance,
+        maxResults,
+      });
+      this._matches = workerResults;
+      this._currentIndex = workerResults.length > 0 ? 0 : -1;
+      return workerResults;
+    }
 
     const normQuery = normalizeForSearch(trimmed, ignoreDiacritics, caseSensitive);
     let compiledRegex: RegExp | null = null;
@@ -279,6 +335,9 @@ export class PdfSearchController {
     for (let pageNum = 1; pageNum <= total; pageNum++) {
       const indexed = await this.getIndexedPage(pageNum);
       options.onProgress?.(pageNum, total);
+      if (yieldEveryPages > 0 && pageNum % yieldEveryPages === 0) {
+        await new Promise((r) => setTimeout(r, 0));
+      }
 
       const haystack = normalizeForSearch(indexed.text, ignoreDiacritics, caseSensitive);
       const ranges: Array<{ start: number; end: number }> = [];

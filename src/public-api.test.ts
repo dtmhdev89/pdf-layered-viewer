@@ -29,12 +29,14 @@ import {
   getHiddenOcgKey,
   getSpreadPages,
   isSafeExternalUrl,
+  LayerPluginRegistry,
   LruBitmapCache,
   normalizeVisibility,
   PdfSearchController,
   SvgOverlayLayer,
   W3CAnnotationAdapter,
 } from './index.js';
+import type { PdfSearchOptions } from './index.js';
 import {
   computeMinimapRatio,
   createMinimap,
@@ -142,5 +144,9 @@ describe('Public API type contracts (Go-style backwards-compatibility guard)', (
     expectTypeOf<StampLayer['id']>().toEqualTypeOf<string>();
     expectTypeOf(computeMinimapRatio).returns.toEqualTypeOf<number>();
     expectTypeOf(createMinimap).returns.toEqualTypeOf<MinimapController>();
+    expectTypeOf<LayerPluginRegistry['getActivePlugins']>().toBeFunction();
+    expectTypeOf<PdfSearchController['indexAllPages']>().returns.toEqualTypeOf<Promise<number>>();
+    expectTypeOf<PdfSearchOptions['useWorker']>().toEqualTypeOf<boolean | undefined>();
+    expectTypeOf<PdfSearchOptions['yieldEveryPages']>().toEqualTypeOf<number | undefined>();
   });
 });

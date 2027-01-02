@@ -289,29 +289,53 @@ export interface Popup3DCallbacks {
 }
 ```
 
-### Streaming Diff, Search & Optional Plugins (`v0.5.0`)
+### Streaming Diff, Search, Plugin Registry & Optional Plugins (`v0.5.x`)
 
 ```ts
-import { PdfSearchController, foldDiacritics } from 'pdf-layered-viewer';
+import {
+  LayerPluginRegistry,
+  PdfSearchController,
+  foldDiacritics,
+} from 'pdf-layered-viewer';
 import { RedactionLayer, StampLayer, createMinimap } from 'pdf-layered-viewer/plugins';
 
-// Keyed streaming updates on SvgOverlayLayer (preserves unchanged DOM nodes & live ink strokes)
+// 1. Keyed streaming updates on SvgOverlayLayer (preserves unchanged DOM nodes & live ink strokes)
 svgLayer.upsertHighlight(hl);
 svgLayer.upsertPageKeyword(kw);
 svgLayer.upsertParagraphGloss(gloss);
 svgLayer.removeOverlayItem('gloss', gloss.id);
 
-// Lazy search (default ignoreDiacritics: true, supports Vietnamese đ/Đ, regex, fuzzy)
+// 2. Lazy / background search (default ignoreDiacritics: true, supports Vietnamese đ/Đ, regex, fuzzy)
 const search = PdfSearchController.fromDocument(layeredDoc);
-const matches = await search.search('tai lieu', { fuzzy: false, regex: false });
-const target = search.toSearchHighlightTarget();
+await search.indexAllPages((done, total) => console.log(`${done}/${total}`), 1); // optional pre-index
+const matches = await search.search('tai lieu', {
+  useWorker: true,        // disposable inline Blob Web Worker (auto-fallback in Node/SSR)
+  yieldEveryPages: 1,     // keep UI responsive on large PDFs
+  fuzzy: false,
+  regex: false,
+});
+const target = search.toSearchHighlightTarget(); // renders exact DOM Range substring highlights
 search.nextMatch();
 search.prevMatch();
 
-// Optional subpath plugins (RedactionLayer, StampLayer, createMinimap)
-const redactions = new RedactionLayer({ redactions: [], drawing: false });
-const stamps = new StampLayer({ stamps: [] });
-const minimap = createMinimap(railEl, { numPages: 50, activePage: 1, markers: [] });
+// 3. Manage plugins by ID and priority with LayerPluginRegistry
+const registry = new LayerPluginRegistry();
+registry
+  .register(svgLayer, { priority: 1, enabled: true })
+  .register(new StampLayer({ stamps: [] }), { priority: 2 })
+  .register(new RedactionLayer({ redactions: [], drawing: false }), { priority: 3 });
+const unsubscribe = registry.subscribe(() => console.log(registry.list()));
+registry.toggle('pdf-redaction-layer'); // automatically unmounts when disabled
+const pageView = new LayeredPdfPageView(hostEl, registry.getActivePlugins());
+unsubscribe();
+
+// 4. Document-wide density minimap (pdf-layered-viewer/plugins)
+const minimap = createMinimap(railEl, {
+  numPages: layeredDoc.numPages,
+  activePage: 1,
+  markers: [{ page: 1, y: 0.25, kind: 'highlight' }],
+  onJumpToPage: (p) => console.log('Jump to', p),
+});
 // Also pass optional `redactions?: RedactionItem[]` to AnnotationExporter.exportAnnotatedPdf()
 ```
 

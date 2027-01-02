@@ -1034,22 +1034,7 @@ export class SvgOverlayLayer implements LayerPlugin {
         const sg = document.createElementNS(SVG_NS, 'g');
         sg.dataset.overlayKind = 'search-highlight';
         let scrollTargetEl: Element | null = null;
-
-        if (searchHighlight.blockNormRect) {
-          const [bx0, by0, bx1, by1] = CoordinateMapper.clampNormRect(searchHighlight.blockNormRect);
-          const blockRect = document.createElementNS(SVG_NS, 'rect');
-          blockRect.setAttribute('x', (bx0 * 1000).toFixed(2));
-          blockRect.setAttribute('y', (by0 * 1000).toFixed(2));
-          blockRect.setAttribute('width', Math.max(2, (bx1 - bx0) * 1000).toFixed(2));
-          blockRect.setAttribute('height', Math.max(2, (by1 - by0) * 1000).toFixed(2));
-          blockRect.setAttribute('rx', '4');
-          blockRect.setAttribute('fill', 'rgba(249, 115, 22, 0.10)');
-          blockRect.setAttribute('stroke', '#ea580c');
-          blockRect.setAttribute('stroke-width', '2.5');
-          blockRect.setAttribute('stroke-dasharray', '6 3');
-          sg.appendChild(blockRect);
-          scrollTargetEl = blockRect;
-        }
+        let domHitCount = 0;
 
         const q = searchHighlight.query.trim().toLowerCase();
         if (q.length >= 2) {
@@ -1057,26 +1042,76 @@ export class SvgOverlayLayer implements LayerPlugin {
           if (pageBox.width > 0 && pageBox.height > 0) {
             const spans = pageElement.querySelectorAll('.cr-pdf-text-layer span');
             for (const sp of spans) {
-              const txt = (sp.textContent ?? '').toLowerCase();
-              if (!txt.includes(q)) continue;
-              const r = sp.getBoundingClientRect();
-              const nx0 = CoordinateMapper.clamp01((r.left - pageBox.left) / pageBox.width);
-              const ny0 = CoordinateMapper.clamp01((r.top - pageBox.top) / pageBox.height);
-              const nx1 = CoordinateMapper.clamp01((r.right - pageBox.left) / pageBox.width);
-              const ny1 = CoordinateMapper.clamp01((r.bottom - pageBox.top) / pageBox.height);
-              const hitRect = document.createElementNS(SVG_NS, 'rect');
-              hitRect.setAttribute('x', (nx0 * 1000).toFixed(2));
-              hitRect.setAttribute('y', (ny0 * 1000).toFixed(2));
-              hitRect.setAttribute('width', Math.max(2, (nx1 - nx0) * 1000).toFixed(2));
-              hitRect.setAttribute('height', Math.max(2, (ny1 - ny0) * 1000).toFixed(2));
-              hitRect.setAttribute('rx', '2');
-              hitRect.setAttribute('fill', 'rgba(249, 115, 22, 0.45)');
-              hitRect.setAttribute('stroke', '#c2410c');
-              hitRect.setAttribute('stroke-width', '1');
-              sg.appendChild(hitRect);
-              if (!scrollTargetEl) scrollTargetEl = hitRect;
+              const rawText = sp.textContent ?? '';
+              const lowerText = rawText.toLowerCase();
+              if (!lowerText.includes(q)) continue;
+
+              const rectList: DOMRect[] = [];
+              const textNode = sp.firstChild;
+              if (
+                textNode &&
+                textNode.nodeType === 3 &&
+                typeof document.createRange === 'function'
+              ) {
+                let startIdx = 0;
+                while ((startIdx = lowerText.indexOf(q, startIdx)) >= 0) {
+                  const range = document.createRange();
+                  const endIdx = Math.min(startIdx + q.length, textNode.textContent?.length ?? 0);
+                  if (endIdx > startIdx) {
+                    range.setStart(textNode, startIdx);
+                    range.setEnd(textNode, endIdx);
+                    for (const cr of Array.from(range.getClientRects())) {
+                      if (cr.width >= 0.5 && cr.height >= 0.5) rectList.push(cr);
+                    }
+                  }
+                  startIdx += Math.max(1, q.length);
+                }
+              }
+
+              if (rectList.length === 0) {
+                const fallbackRect = sp.getBoundingClientRect();
+                if (fallbackRect.width >= 0.5 && fallbackRect.height >= 0.5) {
+                  rectList.push(fallbackRect);
+                }
+              }
+
+              for (const r of rectList) {
+                const nx0 = CoordinateMapper.clamp01((r.left - pageBox.left) / pageBox.width);
+                const ny0 = CoordinateMapper.clamp01((r.top - pageBox.top) / pageBox.height);
+                const nx1 = CoordinateMapper.clamp01((r.right - pageBox.left) / pageBox.width);
+                const ny1 = CoordinateMapper.clamp01((r.bottom - pageBox.top) / pageBox.height);
+                const hitRect = document.createElementNS(SVG_NS, 'rect');
+                hitRect.setAttribute('x', (nx0 * 1000).toFixed(2));
+                hitRect.setAttribute('y', (ny0 * 1000).toFixed(2));
+                hitRect.setAttribute('width', Math.max(2, (nx1 - nx0) * 1000).toFixed(2));
+                hitRect.setAttribute('height', Math.max(2, (ny1 - ny0) * 1000).toFixed(2));
+                hitRect.setAttribute('rx', '2');
+                hitRect.setAttribute('fill', 'rgba(249, 115, 22, 0.36)');
+                hitRect.setAttribute('stroke', '#ea580c');
+                hitRect.setAttribute('stroke-width', '1.2');
+                sg.appendChild(hitRect);
+                domHitCount += 1;
+                if (!scrollTargetEl) scrollTargetEl = hitRect;
+              }
             }
           }
+        }
+
+        // Fallback block outline only when no exact DOM substring hit was found
+        if (domHitCount === 0 && searchHighlight.blockNormRect) {
+          const [bx0, by0, bx1, by1] = CoordinateMapper.clampNormRect(searchHighlight.blockNormRect);
+          const blockRect = document.createElementNS(SVG_NS, 'rect');
+          blockRect.setAttribute('x', (bx0 * 1000).toFixed(2));
+          blockRect.setAttribute('y', (by0 * 1000).toFixed(2));
+          blockRect.setAttribute('width', Math.max(2, (bx1 - bx0) * 1000).toFixed(2));
+          blockRect.setAttribute('height', Math.max(2, (by1 - by0) * 1000).toFixed(2));
+          blockRect.setAttribute('rx', '4');
+          blockRect.setAttribute('fill', 'rgba(249, 115, 22, 0.12)');
+          blockRect.setAttribute('stroke', '#ea580c');
+          blockRect.setAttribute('stroke-width', '2');
+          blockRect.setAttribute('stroke-dasharray', '5 3');
+          sg.appendChild(blockRect);
+          scrollTargetEl = blockRect;
         }
 
         this.svgEl.appendChild(sg);
@@ -1084,7 +1119,9 @@ export class SvgOverlayLayer implements LayerPlugin {
 
         if (scrollTargetEl && 'scrollIntoView' in scrollTargetEl) {
           requestAnimationFrame(() => {
-            scrollTargetEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            requestAnimationFrame(() => {
+              scrollTargetEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            });
           });
         }
       }
